@@ -50,16 +50,12 @@ The detector never uses colour again. A consequence is that a white sheet on a s
 1. Pad the image by reflection until its size is a multiple of the grid (here 9 x 9): 450 x 600 becomes 450 x 603 and each tile is 50 x 67 px, so $N_t = 3350$ pixels per tile.
 2. For each tile, compute the histogram $h(k)$ and the clip limit
 
-   ```math
-   \beta = \max\left(\left\lfloor \frac{c\,N_t}{256} \right\rfloor, 1\right) = \left\lfloor \frac{3.875 \cdot 3350}{256} \right\rfloor = 50 .
-   ```
+   $`\displaystyle \beta = \max\left(\left\lfloor \frac{c\,N_t}{256} \right\rfloor, 1\right) = \left\lfloor \frac{3.875 \cdot 3350}{256} \right\rfloor = 50 .`$
 
 3. Clip every bin at $\beta$, sum the excess $E = \sum_k \max(h(k) - \beta, 0)$, add $\lfloor E/256 \rfloor$ to every bin and spread the remaining $E \bmod 256$ counts one per bin at regular steps.
 4. The tile's look-up table is the scaled cumulative sum of the clipped histogram $h'$:
 
-   ```math
-   T(k) = \mathrm{round}\left(\frac{255}{N_t} \sum_{j \le k} h'(j)\right).
-   ```
+   $`\displaystyle T(k) = \mathrm{round}\left(\frac{255}{N_t} \sum_{j \le k} h'(j)\right).`$
 
    Since $h'(k) \le \beta + \lceil E/256 \rceil$, the slope of $T$ is bounded: this is the "contrast limit".
 5. Each output pixel blends the tables of its four nearest tile centres bilinearly, so no tile borders appear.

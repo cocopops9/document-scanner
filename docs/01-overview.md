@@ -63,9 +63,7 @@ Three frames appear in the code, and confusing them is the most common source of
 1. **Original photo** (for example 1200 x 1600). Ground truth in `coordinates.txt` is given here.
 2. **Working frame.** `exec()` computes
 
-   ```math
-   s = \frac{600}{\max(\text{cols}, \text{rows})}
-   ```
+   $`\displaystyle s = \frac{600}{\max(\text{cols}, \text{rows})}`$
 
    and resizes the photo by $s$ in both directions with `cv::INTER_AREA`. Detection, IoU, the JSON file, the `_predc.txt` file and the `_boxes.png` image all use this frame. For a 1200 x 1600 photo, $s = 0.375$ and the working frame is 450 x 600.
 3. **450 x 600 reference frame**, used only by the single-image ground-truth format read by `readGt()`: its points are mapped with $x \cdot (W-1)/449$ and $y \cdot (H-1)/599$.

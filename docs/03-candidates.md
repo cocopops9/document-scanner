@@ -33,9 +33,7 @@ The Ramer-Douglas-Peucker algorithm (Ramer, 1972; Douglas and Peucker, 1973) rep
 1. connect the first and last point of the chain with a chord;
 2. find the intermediate point $p$ farthest from the chord, at distance
 
-   ```math
-   d = \frac{\lvert (B - A) \times (p - A) \rvert}{\lVert B - A \rVert};
-   ```
+   $`\displaystyle d = \frac{\lvert (B - A) \times (p - A) \rvert}{\lVert B - A \rVert};`$
 
 3. if $d > \varepsilon$, keep $p$ and recurse on both halves; otherwise replace the whole chain by the chord.
 
