@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner Concept Labs</title>
+<meta name="description" content="Small interactive experiments for each algorithm used by document-scanner.">
+<link rel="stylesheet" href="style.css">
+<style>
+  .toc { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .toc a { text-decoration: none; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 13px; }
+  .toc a:hover { border-color: var(--accent); }
+  .lab { margin-bottom: 18px; }
+  .lab .inner { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 0 14px 14px; }
+  @media (max-width: 900px) { .lab .inner { grid-template-columns: minmax(0, 1fr); } }
+  .lab h2 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); padding: 14px 14px 2px; margin: 0; }
+  .lab .sub { padding: 0 14px 10px; color: var(--muted); font-size: 13px; }
+  .lab canvas { width: 100%; height: auto; display: block; background: var(--panel-2); border-radius: 10px; touch-action: none; }
+  .readout { font: 12.5px/1.6 var(--mono); background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .readout b { color: var(--orange); font-weight: 600; }
+  .readout .ok { color: var(--green); }
+  .readout .bad { color: var(--red); }
+  .side p { margin: 8px 0; font-size: 13px; }
+  .side .param { margin-top: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">document-scanner <span>/ concept labs</span></div>
+  <nav>
+    <a href="./">Pipeline</a>
+    <a class="active" href="labs.html">Concept labs</a>
+    <a href="https://github.com/cocopops9/document-scanner/tree/main/docs">Docs</a>
+    <a href="https://github.com/cocopops9/document-scanner">GitHub</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <h1>Concept labs</h1>
+  <p class="muted" style="margin-top:0">One small experiment per algorithm, in pipeline order. The geometry functions are the same JavaScript ports the playground uses (<code>pipeline.js</code>), and the data marked "img_1" is real output of the C++ program.</p>
+  <nav class="toc">
+    <a href="#otsu">1 Otsu threshold</a>
+    <a href="#dp">2 Douglas–Peucker</a>
+    <a href="#calipers">3 Minimum-area rectangle</a>
+    <a href="#order">4 Vertex order and gates</a>
+    <a href="#refine">5 Refinement step</a>
+    <a href="#iou">6 Intersection over Union</a>
+  </nav>
+
+  <section class="panel lab" id="otsu">
+    <h2>1 · Otsu's threshold</h2>
+    <div class="sub">Gradient-magnitude histogram of img_1 (log scale). Move t and watch the between-class variance; Otsu keeps its maximum.</div>
+    <div class="inner">
+      <canvas id="otsu-c" width="900" height="360"></canvas>
+      <div class="side">
+        <div class="param"><label for="otsu-t">threshold t</label><output id="otsu-to"></output><input type="range" id="otsu-t" min="0" max="254" step="1" value="40"></div>
+        <div class="readout" id="otsu-r"></div>
+        <div class="row"><button class="btn" id="otsu-best">Jump to t*</button></div>
+        <p class="muted">σ²_B(t) = ω0 ω1 (μ0 − μ1)², where ω are the class weights and μ the class means. Pixels with value &gt; t become 255.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel lab" id="dp">
+    <h2>2 · Douglas–Peucker (approxPolyDP)</h2>
+    <div class="sub">Start with the real outer contour of img_1, or draw your own closed curve. ε is a fraction of the perimeter, as in detect().</div>
+    <div class="inner">
+      <canvas id="dp-c" width="900" height="560"></canvas>
+      <div class="side">
+        <div class="param"><label for="dp-e">ε / perimeter</label><output id="dp-eo"></output><input type="range" id="dp-e" min="0" max="1" step="0.001" value="0.35"></div>
+        <div class="readout" id="dp-r"></div>
+        <div class="row">
+          <button class="btn" id="dp-real">Real contour</button>
+          <button class="btn" id="dp-draw">Draw a curve</button>
+          <button class="btn primary" id="dp-anim">Animate the recursion</button>
+        </div>
+        <p class="muted">The slider is logarithmic between 0.001 and 0.1; the repository uses 0.005. detect() keeps a result only if it has exactly 4 vertices and is convex.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel lab" id="calipers">
+    <h2>3 · Minimum-area enclosing rectangle</h2>
+    <div class="sub">Drag the points. Grey: one rectangle per hull edge (rotating calipers); orange: the smallest, which is what cv::minAreaRect returns.</div>
+    <div class="inner">
+      <canvas id="mar-c" width="900" height="520"></canvas>
+      <div class="side">
+        <div class="readout" id="mar-r"></div>
+        <div class="row"><button class="btn" id="mar-rand">New random points</button><button class="btn" id="mar-trap">Perspective sheet</button></div>
+        <p class="muted">The optimal rectangle always has one side collinear with a hull edge (Freeman and Shapira, 1975), so testing every hull edge is exact. For a sheet seen in perspective (a trapezoid) the rectangle must overshoot.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel lab" id="order">
+    <h2>4 · Vertex order and the gates of evalQuad()</h2>
+    <div class="sub">Drag the four corners inside a 450 x 600 working frame. The numbers are the indices after orderCCW(); the panel evaluates the geometric parts of the score.</div>
+    <div class="inner">
+      <canvas id="ord-c" width="900" height="600"></canvas>
+      <div class="side">
+        <div class="readout" id="ord-r"></div>
+        <p class="muted">wFit needs the photo and is not computed here; gradFit is 0 for every 8-bit image (see the implementation notes), so it is shown as 0.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel lab" id="refine">
+    <h2>5 · The refinement step</h2>
+    <div class="sub">The literal update of detect(): for each edge i, q_i −= 2n and q_i+1 += 2n. Drag the corners; vectors are magnified.</div>
+    <div class="inner">
+      <canvas id="ref-c" width="900" height="600"></canvas>
+      <div class="side">
+        <div class="param"><label for="ref-k">magnification</label><output id="ref-ko"></output><input type="range" id="ref-k" min="1" max="40" step="1" value="20"></div>
+        <div class="readout" id="ref-r"></div>
+        <p class="muted">Red: the actual displacement. Green, dashed: an outward 2 px offset of every edge, for comparison. The actual update turns the quadrilateral; it does not enlarge it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel lab" id="iou">
+    <h2>6 · Intersection over Union</h2>
+    <div class="sub">Starts from the real detection (orange) and ground truth (green) of img_1. Drag any corner.</div>
+    <div class="inner">
+      <canvas id="iou-c" width="900" height="600"></canvas>
+      <div class="side">
+        <div class="readout" id="iou-r"></div>
+        <div class="row"><button class="btn" id="iou-reset">Back to img_1</button></div>
+        <p class="muted">Like the C++ code, corners are rounded to integers before the areas are computed.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="pipeline.js"></script>
+<script>
+'use strict';
+const DS = window.DocScan;
+const $ = (id) => document.getElementById(id);
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// Canvas helper with draggable points (coordinates in canvas pixels).
+function draggable(canvas, getPoints, onChange, radius = 14) {
+  let active = -1;
+  const pos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    const p = pos(e);
+    const pts = getPoints();
+    let bd = radius * canvas.width / canvas.getBoundingClientRect().width;
+    pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; active = i; } });
+    if (active >= 0) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (active < 0) return;
+    const p = pos(e);
+    const pts = getPoints();
+    pts[active].x = Math.max(0, Math.min(canvas.width - 1, p.x));
+    pts[active].y = Math.max(0, Math.min(canvas.height - 1, p.y));
+    onChange();
+  });
+  canvas.addEventListener('pointerup', () => { active = -1; });
+}
+
+function dot(ctx, p, r, fill, stroke) {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.lineWidth = 2; ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+
+function path(ctx, q, close = true) {
+  ctx.beginPath();
+  q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  if (close) ctx.closePath();
+}
+
+function convexHull(points) {
+  const p = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  for (const q of p.slice().reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+function rectsOnHull(hull) {
+  const out = [];
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!L) continue;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, v = { x: -u.y, y: u.x };
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p of hull) {
+      const pu = p.x * u.x + p.y * u.y, pv = p.x * v.x + p.y * v.y;
+      u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv);
+    }
+    const P = (s, t) => ({ x: u.x * s + v.x * t, y: u.y * s + v.y * t });
+    out.push({ area: (u1 - u0) * (v1 - v0), q: [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)], edge: [a, b] });
+  }
+  return out;
+}
+
+let DATA = null;
+
+// ------------------------------------------------------------ 1 Otsu
+function otsuLab() {
+  const h = DATA.gradientHistogram;
+  const tot = h.reduce((a, b) => a + b, 0);
+  const sum = h.reduce((a, v, i) => a + i * v, 0);
+  const sb = [], stats = [];
+  let w0 = 0, s0 = 0;
+  for (let t = 0; t < 256; t++) {
+    w0 += h[t]; s0 += t * h[t];
+    const w1 = tot - w0;
+    const m0 = w0 ? s0 / w0 : 0, m1 = w1 ? (sum - s0) / w1 : 0;
+    stats.push({ w0: w0 / tot, w1: w1 / tot, m0, m1 });
+    sb.push(w0 && w1 ? (w0 / tot) * (w1 / tot) * (m0 - m1) ** 2 : 0);
+  }
+  const tStar = sb.indexOf(Math.max(...sb));
+  const c = $('otsu-c'), ctx = c.getContext('2d');
+  const slider = $('otsu-t');
+  function draw() {
+    const t = +slider.value;
+    $('otsu-to').textContent = t;
+    const W = c.width, H = c.height, padB = 26;
+    ctx.clearRect(0, 0, W, H);
+    const lh = h.map((v) => Math.log10(1 + v));
+    const mx = Math.max(...lh), smax = Math.max(...sb);
+    const bw = W / 256;
+    for (let i = 0; i < 256; i++) {
+      const bh = lh[i] / mx * (H - padB - 20);
+      ctx.fillStyle = i <= t ? css('--blue') : css('--orange');
+      ctx.fillRect(i * bw, H - padB - bh, Math.max(1, bw - 0.8), bh);
+    }
+    ctx.strokeStyle = css('--accent');
+    ctx.lineWidth = 3;
+    path(ctx, sb.map((v, i) => ({ x: i * bw, y: H - padB - v / smax * (H - padB - 20) })), false);
+    ctx.stroke();
+    ctx.fillStyle = css('--text');
+    ctx.fillRect(t * bw, 0, 2, H - padB);
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = css('--muted');
+    ctx.beginPath(); ctx.moveTo(tStar * bw, 0); ctx.lineTo(tStar * bw, H - padB); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '14px ui-monospace, monospace';
+    ctx.fillStyle = css('--muted');
+    [0, 64, 128, 192, 255].forEach((v) => ctx.fillText(v, Math.min(v * bw, W - 30), H - 6));
+    const s = stats[t];
+    $('otsu-r').innerHTML = `t = ${t}<br>ω0 = ${s.w0.toFixed(4)}   ω1 = ${s.w1.toFixed(4)}<br>μ0 = ${s.m0.toFixed(2)}   μ1 = ${s.m1.toFixed(2)}<br>` +
+      `σ²_B(t) = <b>${sb[t].toFixed(2)}</b><br>max at t* = <b>${tStar}</b> (σ²_B = ${sb[tStar].toFixed(2)})<br>` +
+      `C++ program on img_1: t* = ${DATA.otsu} <span class="${tStar === DATA.otsu ? 'ok' : 'bad'}">${tStar === DATA.otsu ? 'same' : 'different'}</span><br>` +
+      `edge pixels at this t: ${(100 * s.w1).toFixed(1)} %`;
+  }
+  slider.addEventListener('input', draw);
+  $('otsu-best').addEventListener('click', () => { slider.value = tStar; draw(); });
+  draw();
+}
+
+// ------------------------------------------------------------ 2 Douglas-Peucker
+function dpOpen(P, a, b, eps, steps) {
+  if (b - a < 2) return [a, b];
+  const A = P[a], B = P[b];
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1e-9;
+  let far = -1, dmax = -1;
+  for (let i = a + 1; i < b; i++) {
+    const d = Math.abs(dx * (P[i].y - A.y) - dy * (P[i].x - A.x)) / L;
+    if (d > dmax) { dmax = d; far = i; }
+  }
+  steps.push({ a, b, far, d: dmax, split: dmax > eps, P });
+  if (dmax > eps) {
+    const l = dpOpen(P, a, far, eps, steps), r = dpOpen(P, far, b, eps, steps);
+    return l.slice(0, -1).concat(r);
+  }
+  return [a, b];
+}
+
+function dpClosed(C, eps) {
+  let s = 0, e = 0;
+  for (let it = 0; it < 3; it++) {
+    let best = -1, bi = 0;
+    C.forEach((p, i) => { const d = (p.x - C[s].x) ** 2 + (p.y - C[s].y) ** 2; if (d > best) { best = d; bi = i; } });
+    e = s; s = bi;
+  }
+  const i0 = Math.min(s, e), i1 = Math.max(s, e);
+  const R = C.slice(i0).concat(C.slice(0, i0));
+  const k = i1 - i0;
+  const steps = [];
+  const A = dpOpen(R, 0, k, eps, steps);
+  const R2 = R.slice(k).concat([R[0]]);
+  const B = dpOpen(R2, 0, R2.length - 1, eps, steps);
+  const keep = A.slice(0, -1).map((i) => R[i]).concat(B.slice(0, -1).map((i) => R2[i]));
+  return { keep, steps };
+}
+
+function isConvex(q) {
+  let sign = 0;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i], b = q[(i + 1) % q.length], c = q[(i + 2) % q.length];
+    const z = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (z) { if (sign && Math.sign(z) !== sign) return false; sign = Math.sign(z); }
+  }
+  return true;
+}
+
+function dpLab() {
+  const c = $('dp-c'), ctx = c.getContext('2d');
+  const scale = 0.88, ox = 220, oy = 14;
+  let curve = DATA.contour.map(([x, y]) => ({ x: ox + x * scale, y: oy + y * scale }));
+  let drawing = false, anim = null, animStep = -1, result = null;
+  const eps = () => 0.001 * Math.pow(100, +$('dp-e').value);
+  const perim = (C) => C.reduce((a, p, i) => a + Math.hypot(p.x - C[(i + 1) % C.length].x, p.y - C[(i + 1) % C.length].y), 0);
+  function draw() {
+    const f = eps();
+    $('dp-eo').textContent = f.toFixed(4);
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (curve.length < 3) { $('dp-r').textContent = 'Draw a closed curve with the mouse or a finger.'; return; }
+    const per = perim(curve);
+    result = dpClosed(curve, f * per);
+    ctx.strokeStyle = css('--border'); ctx.lineWidth = 1.5;
+    path(ctx, curve); ctx.stroke();
+    curve.forEach((p) => dot(ctx, p, 2, css('--muted')));
+    const shown = animStep >= 0 ? result.steps.slice(0, animStep + 1) : [];
+    if (animStep >= 0 && animStep < result.steps.length) {
+      const st = result.steps[animStep];
+      const A = st.P[st.a], B = st.P[st.b], F = st.P[st.far];
+      ctx.strokeStyle = st.split ? css('--orange') : css('--green');
+      ctx.globalAlpha = 0.18; ctx.lineWidth = 2 * f * per; ctx.lineCap = 'round';
+      path(ctx, [A, B], false); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.lineCap = 'butt';
+      path(ctx, [A, B], false); ctx.stroke();
+      dot(ctx, F, 6, 'transparent', css('--text'));
+    } else {
+      ctx.strokeStyle = css('--orange'); ctx.lineWidth = 3;
+      path(ctx, result.keep); ctx.stroke();
+      result.keep.forEach((p) => dot(ctx, p, 5, css('--orange')));
+    }
+    shown.filter((s) => s.split).forEach((s) => dot(ctx, s.P[s.far], 5, css('--orange')));
+    const n = result.keep.length;
+    const ok = n === 4 && isConvex(result.keep);
+    let txt = `perimeter = ${per.toFixed(1)} px (canvas)<br>ε = ${f.toFixed(4)} x perimeter = <b>${(f * per).toFixed(2)} px</b><br>` +
+      `vertices kept: <b>${n}</b><br>recursion steps: ${result.steps.length}<br>` +
+      `accepted as approxPolyDP candidate: <span class="${ok ? 'ok' : 'bad'}">${ok ? 'yes' : 'no'}</span>`;
+    if (animStep >= 0 && animStep < result.steps.length) {
+      const st = result.steps[animStep];
+      txt += `<br><br>step ${animStep + 1}/${result.steps.length}: farthest distance ${st.d.toFixed(2)} ${st.split ? '&gt; ε, split' : '≤ ε, keep chord'}`;
+    }
+    $('dp-r').innerHTML = txt;
+  }
+  $('dp-e').addEventListener('input', () => { animStep = -1; draw(); });
+  $('dp-real').addEventListener('click', () => {
+    curve = DATA.contour.map(([x, y]) => ({ x: ox + x * scale, y: oy + y * scale }));
+    $('dp-e').value = Math.log(0.005 / 0.001) / Math.log(100);
+    animStep = -1; draw();
+  });
+  $('dp-draw').addEventListener('click', () => { curve = []; drawing = true; animStep = -1; draw(); });
+  const pos = (e) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height }; };
+  c.addEventListener('pointerdown', (e) => { if (drawing) { curve = [pos(e)]; c.setPointerCapture(e.pointerId); } });
+  c.addEventListener('pointermove', (e) => {
+    if (!drawing || !curve.length || !(e.buttons & 1)) return;
+    const p = pos(e), l = curve[curve.length - 1];
+    if (Math.hypot(p.x - l.x, p.y - l.y) > 4) { curve.push(p); draw(); }
+  });
+  c.addEventListener('pointerup', () => { if (drawing && curve.length > 2) { drawing = false; draw(); } });
+  $('dp-anim').addEventListener('click', () => {
+    clearInterval(anim);
+    animStep = 0; draw();
+    anim = setInterval(() => {
+      animStep++;
+      if (!result || animStep >= result.steps.length) { clearInterval(anim); animStep = -1; }
+      draw();
+    }, 900);
+  });
+  $('dp-e').value = Math.log(0.005 / 0.001) / Math.log(100);
+  draw();
+}
+
+// ------------------------------------------------------------ 3 minAreaRect
+function marLab() {
+  const c = $('mar-c'), ctx = c.getContext('2d');
+  let pts = [];
+  function random() {
+    pts = [];
+    const cx = 450, cy = 260;
+    const a = Math.random() * Math.PI;
+    for (let i = 0; i < 14; i++) {
+      const r1 = (Math.random() - 0.5) * 420, r2 = (Math.random() - 0.5) * 200;
+      pts.push({ x: cx + r1 * Math.cos(a) - r2 * Math.sin(a), y: cy + r1 * Math.sin(a) + r2 * Math.cos(a) });
+    }
+    pts = pts.map((p) => ({ x: Math.max(20, Math.min(880, p.x)), y: Math.max(20, Math.min(500, p.y)) }));
+    draw();
+  }
+  function trapezoid() {
+    pts = [{ x: 330, y: 60 }, { x: 600, y: 80 }, { x: 650, y: 470 }, { x: 260, y: 440 }];
+    draw();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    const hull = convexHull(pts);
+    const rects = rectsOnHull(hull);
+    const best = rects.reduce((a, b) => (b.area < a.area ? b : a));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--border');
+    rects.forEach((r) => { path(ctx, r.q); ctx.stroke(); });
+    ctx.fillStyle = 'rgba(57,197,207,0.10)';
+    ctx.strokeStyle = css('--accent');
+    ctx.lineWidth = 2;
+    path(ctx, hull); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = css('--orange'); ctx.lineWidth = 3;
+    path(ctx, best.q); ctx.stroke();
+    ctx.strokeStyle = css('--yellow'); ctx.lineWidth = 5;
+    path(ctx, best.edge, false); ctx.stroke();
+    pts.forEach((p) => dot(ctx, p, 8, css('--text'), css('--bg')));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const aabb = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+    const ha = DS.polyArea(hull);
+    $('mar-r').innerHTML = `points: ${pts.length}, hull edges: ${hull.length}<br>hull area: ${ha.toFixed(0)}<br>` +
+      `minimum rectangle: <b>${best.area.toFixed(0)}</b> (${(100 * ha / best.area).toFixed(1)} % filled)<br>` +
+      `largest edge-aligned rectangle: ${Math.max(...rects.map((r) => r.area)).toFixed(0)}<br>axis-aligned box: ${aabb.toFixed(0)}`;
+  }
+  draggable(c, () => pts, draw);
+  $('mar-rand').addEventListener('click', random);
+  $('mar-trap').addEventListener('click', trapezoid);
+  trapezoid();
+}
+
+// ------------------------------------------------------------ 4 order and gates
+function orderLab() {
+  const c = $('ord-c'), ctx = c.getContext('2d');
+  // canvas 900x600 shows the 450x600 frame at scale 1 with a margin on the left
+  const ox = 225;
+  let pts = [{ x: ox + 120, y: 110 }, { x: ox + 380, y: 90 }, { x: ox + 400, y: 520 }, { x: ox + 80, y: 500 }];
+  function draw() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = css('--border'); ctx.lineWidth = 1;
+    ctx.strokeRect(ox, 0, 450, 600);
+    const q = pts.map((p) => ({ x: p.x - ox, y: p.y }));
+    const o = DS.orderCCW(q.map((p) => ({ x: Math.fround(p.x), y: Math.fround(p.y) })));
+    const qc = o.map((p) => ({ x: p.x + ox, y: p.y }));
+    const cross = DS.crossSelf(o);
+    ctx.fillStyle = cross ? 'rgba(248,81,73,0.12)' : 'rgba(57,197,207,0.10)';
+    ctx.strokeStyle = cross ? css('--red') : css('--accent');
+    ctx.lineWidth = 2;
+    path(ctx, pts); ctx.fill(); ctx.stroke();
+    const cx = qc.reduce((a, p) => a + p.x, 0) / 4, cy = qc.reduce((a, p) => a + p.y, 0) / 4;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = css('--yellow'); ctx.lineWidth = 1;
+    qc.forEach((p) => { path(ctx, [{ x: cx, y: cy }, p], false); ctx.stroke(); });
+    ctx.setLineDash([]);
+    dot(ctx, { x: cx, y: cy }, 4, css('--yellow'));
+    qc.forEach((p, i) => {
+      dot(ctx, p, 13, css('--orange'), css('--bg'));
+      ctx.fillStyle = '#0d1117'; ctx.font = '700 14px ui-monospace, monospace';
+      ctx.textAlign = 'center'; ctx.fillText(i, p.x, p.y + 5); ctx.textAlign = 'start';
+    });
+    const W = 450, H = 600, Aimg = W * H;
+    const A = DS.polyArea(o);
+    let touch = 0, per = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = o[i], b = o[(i + 1) & 3], len = Math.hypot(a.x - b.x, a.y - b.y);
+      per += len;
+      if ((a.x < 2 && b.x < 2) || (a.x > W - 3 && b.x > W - 3) || (a.y < 2 && b.y < 2) || (a.y > H - 3 && b.y > H - 3)) touch += len;
+    }
+    const bf = touch / per;
+    const l01 = Math.hypot(o[0].x - o[1].x, o[0].y - o[1].y), l12 = Math.hypot(o[1].x - o[2].x, o[1].y - o[2].y);
+    const ar = Math.max(l01, l12) / Math.min(l01, l12);
+    const areaFit = 1 - Math.abs(A - 0.458 * Aimg) / (0.458 * Aimg);
+    const arFit = 1 - Math.min(Math.abs(ar - 1.414), 1);
+    const gates = [['not self-intersecting', !cross], ['area ≥ 2.9 %', A >= 0.029 * Aimg], ['border share ≤ 47.6 %', bf <= 0.476]];
+    const pass = gates.every((g) => g[1]);
+    const partial = 0.329 * areaFit + 0.197 * arFit;
+    $('ord-r').innerHTML = `order after orderCCW():<br>${o.map((p, i) => `q${i} = (${p.x.toFixed(0)}, ${p.y.toFixed(0)})`).join('<br>')}<br><br>` +
+      gates.map(([k, v]) => `<span class="${v ? 'ok' : 'bad'}">${v ? 'pass' : 'FAIL'}</span> ${k}`).join('<br>') +
+      `<br><br>A / A_img = ${(A / Aimg).toFixed(3)} -> areaFit = <b>${areaFit.toFixed(3)}</b>` +
+      `<br>ar = max(|q0q1|, |q1q2|) / min = ${ar.toFixed(3)} -> ARfit = <b>${arFit.toFixed(3)}</b>` +
+      `<br>borderFrac = ${bf.toFixed(3)}` +
+      `<br><br>S without wFit = 0.329 areaFit + 0.197 ARfit = <b>${partial.toFixed(3)}</b>` +
+      `<br>S with wFit = 1: <b>${(partial + 0.266).toFixed(3)}</b>` + (pass ? '' : '<br><span class="bad">rejected before scoring</span>');
+  }
+  draggable(c, () => pts, draw);
+  draw();
+}
+
+// ------------------------------------------------------------ 5 refinement
+function refineLab() {
+  const c = $('ref-c'), ctx = c.getContext('2d');
+  let pts = [{ x: 330, y: 80 }, { x: 640, y: 120 }, { x: 600, y: 540 }, { x: 260, y: 500 }];
+  function refine(q, outward) {
+    const b = q.map((p) => ({ x: p.x, y: p.y }));
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) & 3;
+      const dx = b[j].x - b[i].x, dy = b[j].y - b[i].y, L = Math.hypot(dx, dy);
+      if (!L) continue;
+      const n = { x: dy / L, y: -dx / L };
+      if (outward) { b[i].x += 2 * n.x; b[i].y += 2 * n.y; } else { b[i].x -= 2 * n.x; b[i].y -= 2 * n.y; }
+      b[j].x += 2 * n.x; b[j].y += 2 * n.y;
+    }
+    return b;
+  }
+  function draw() {
+    const k = +$('ref-k').value;
+    $('ref-ko').textContent = 'x' + k;
+    ctx.clearRect(0, 0, c.width, c.height);
+    const q = DS.orderCCW(pts.map((p) => ({ x: p.x, y: p.y })));
+    const a = refine(q, false), o = refine(q, true);
+    ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2;
+    path(ctx, q); ctx.stroke();
+    const ex = q.map((p, i) => ({ x: p.x + k * (a[i].x - p.x), y: p.y + k * (a[i].y - p.y) }));
+    ctx.strokeStyle = css('--red'); ctx.setLineDash([2, 3]); ctx.lineWidth = 1.5;
+    path(ctx, ex); ctx.stroke(); ctx.setLineDash([]);
+    q.forEach((p, i) => {
+      ctx.strokeStyle = css('--green'); ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
+      path(ctx, [p, { x: p.x + k * (o[i].x - p.x), y: p.y + k * (o[i].y - p.y) }], false); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = css('--red'); ctx.lineWidth = 3;
+      path(ctx, [p, ex[i]], false); ctx.stroke();
+      dot(ctx, p, 9, css('--text'), css('--bg'));
+    });
+    const cx = q.reduce((s, p) => s + p.x, 0) / 4, cy = q.reduce((s, p) => s + p.y, 0) / 4;
+    let rot = 0;
+    q.forEach((p, i) => {
+      const rx = p.x - cx, ry = p.y - cy, dx = a[i].x - p.x, dy = a[i].y - p.y;
+      rot += Math.atan2(rx * dy - ry * dx, rx * rx + ry * ry);
+    });
+    rot = rot / 4 * 180 / Math.PI;
+    const A0 = DS.polyArea(q), A1 = DS.polyArea(a), A2 = DS.polyArea(o);
+    const mags = q.map((p, i) => Math.hypot(a[i].x - p.x, a[i].y - p.y));
+    $('ref-r').innerHTML = `|Δq| per vertex: ${mags.map((m) => m.toFixed(2)).join(', ')} px<br>` +
+      `mean rotation: <b>${Math.abs(rot).toFixed(3)}°</b> ${rot < 0 ? 'counter-clockwise' : 'clockwise'} on screen<br>` +
+      `area: ${A0.toFixed(0)} -> <b>${A1.toFixed(0)}</b> (${(100 * (A1 - A0) / A0).toFixed(3)} %)<br>` +
+      `outward offset would give: ${A2.toFixed(0)} (${(100 * (A2 - A0) / A0).toFixed(3)} %)<br><br>` +
+      `img_1 (C++): rotation 0.645°, area +0.01 %`;
+  }
+  draggable(c, () => pts, draw);
+  $('ref-k').addEventListener('input', draw);
+  draw();
+}
+
+// ------------------------------------------------------------ 6 IoU
+function iouLab() {
+  const c = $('iou-c'), ctx = c.getContext('2d');
+  const ox = 225;
+  let det, gt;
+  function reset() {
+    det = DATA.final.map(([x, y]) => ({ x: x + ox, y }));
+    gt = DATA.gt.map(([x, y]) => ({ x: x + ox, y }));
+    draw();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = css('--border'); ctx.lineWidth = 1; ctx.strokeRect(ox, 0, 450, 600);
+    const toFrame = (q) => q.map((p) => ({ x: p.x - ox, y: p.y }));
+    const res = DS.IoU(toFrame(det), toFrame(gt));
+    res.inter = (res.inter || []).map((p) => ({ x: p.x + ox, y: p.y }));
+    ctx.fillStyle = 'rgba(163,113,247,0.18)';
+    path(ctx, det); ctx.fill(); path(ctx, gt); ctx.fill();
+    if (res.inter && res.inter.length >= 3) {
+      ctx.fillStyle = 'rgba(240,136,62,0.45)';
+      path(ctx, res.inter); ctx.fill();
+    }
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = css('--green'); path(ctx, gt); ctx.stroke();
+    ctx.strokeStyle = css('--orange'); path(ctx, det); ctx.stroke();
+    gt.forEach((p) => dot(ctx, p, 8, css('--green'), css('--bg')));
+    det.forEach((p) => dot(ctx, p, 8, css('--orange'), css('--bg')));
+    $('iou-r').innerHTML = `|A| detection = ${res.areaA.toFixed(0)} px²<br>|B| ground truth = ${res.areaB.toFixed(0)} px²<br>` +
+      `|A ∩ B| = ${res.areaI.toFixed(0)} px²<br>|A ∪ B| = ${(res.areaA + res.areaB - res.areaI).toFixed(0)} px²<br><br>IoU = <b>${res.iou.toFixed(4)}</b>`;
+  }
+  draggable(c, () => det.concat(gt), draw);
+  $('iou-reset').addEventListener('click', reset);
+  reset();
+}
+
+fetch('labs-data.json').then((r) => r.json()).then((d) => {
+  DATA = d;
+  otsuLab(); dpLab(); marLab(); orderLab(); refineLab(); iouLab();
+});
+</script>
+</body>
+</html>

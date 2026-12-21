@@ -1,0 +1,155 @@
+{
+ "note": "Synthetic scenes rendered by docs/tools/make_scenes.cpp and down-scaled by the C++ program (600 px frame). Reference values come from the C++ build (OpenCV 4.6 with ximgproc).",
+ "scenes": [
+  {
+   "name": "img_1",
+   "file": "scenes/img_1.webp",
+   "description": "dark desk, sheet tilted to the right",
+   "gt": [
+    [
+     355.5,
+     98.25
+    ],
+    [
+     378.75,
+     483.75
+    ],
+    [
+     76.875,
+     507
+    ],
+    [
+     98.25,
+     119.25
+    ]
+   ],
+   "reference": {
+    "chosen": "minAreaRect #9",
+    "score": 0.758822,
+    "final": [
+     [
+      354.671,
+      94.651
+     ],
+     [
+      382.585,
+      487.778
+     ],
+     [
+      78.204,
+      510.295
+     ],
+     [
+      50.29,
+      117.168
+     ]
+    ],
+    "iou": 0.899122,
+    "otsu": 79,
+    "contours": 10,
+    "candidates": 14,
+    "fld": 0.754971
+   }
+  },
+  {
+   "name": "img_2",
+   "file": "scenes/img_2.webp",
+   "description": "grey surface, low contrast, strong rotation",
+   "gt": [
+    [
+     333.75,
+     93.75
+    ],
+    [
+     405,
+     442.5
+    ],
+    [
+     112.5,
+     532.5
+    ],
+    [
+     67.5,
+     157.5
+    ]
+   ],
+   "reference": {
+    "chosen": "minAreaRect #9",
+    "score": 0.701873,
+    "final": [
+     [
+      332.221,
+      90.504
+     ],
+     [
+      413.851,
+      469.625
+     ],
+     [
+      114.07,
+      535.027
+     ],
+     [
+      32.439,
+      155.906
+     ]
+    ],
+    "iou": 0.883568,
+    "otsu": 79,
+    "contours": 10,
+    "candidates": 13,
+    "fld": 0.698944
+   }
+  },
+  {
+   "name": "img_3",
+   "file": "scenes/img_3.webp",
+   "description": "green surface with a card and a phone as distractors",
+   "gt": [
+    [
+     123.75,
+     112.5
+    ],
+    [
+     375,
+     142.5
+    ],
+    [
+     348.75,
+     502.5
+    ],
+    [
+     93.75,
+     468.75
+    ]
+   ],
+   "reference": {
+    "chosen": "minAreaRect #17",
+    "score": 0.717091,
+    "final": [
+     [
+      119.403,
+      113.048
+     ],
+     [
+      378.892,
+      130.496
+     ],
+     [
+      352.187,
+      501.918
+     ],
+     [
+      92.697,
+      484.471
+     ]
+    ],
+    "iou": 0.945099,
+    "otsu": 78,
+    "contours": 20,
+    "candidates": 23,
+    "fld": 0.715896
+   }
+  }
+ ]
+}

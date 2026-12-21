@@ -38,5 +38,9 @@ target_link_libraries(DocumentScanner ${OpenCV_LIBS})
 # Enable testing
 enable_testing()
 
-# Add tests subdirectory
-add_subdirectory(tests)
+# Add tests subdirectory only when the test source is present
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_document_scanner.cpp")
+    add_subdirectory(tests)
+else()
+    message(STATUS "tests/test_document_scanner.cpp not found: skipping unit tests")
+endif()

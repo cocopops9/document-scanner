@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner Playground</title>
+<meta name="description" content="Run the document-scanner pipeline in the browser, stage by stage, with the same OpenCV calls as the C++ program.">
+<link rel="stylesheet" href="style.css">
+<style>
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .scene { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; cursor: pointer; background: none; }
+  .scene img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+  .scene.active { border-color: var(--accent); }
+  .drop { margin-top: 10px; border: 1px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; font-size: 12.5px; color: var(--muted); }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+
+  .stagebar { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; padding: 12px; }
+  @media (max-width: 700px) { .stagebar { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  .stagebtn { position: relative; padding: 0; border: 2px solid var(--border); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; }
+  .stagebtn canvas { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+  .stagebtn span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10.5px; color: #fff; background: rgba(0, 0, 0, 0.6); padding: 2px 4px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stagebtn.active { border-color: var(--accent); }
+
+  .viewer { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 0 12px 12px; }
+  @media (max-width: 1180px) { .viewer { grid-template-columns: minmax(0, 1fr); } }
+  .stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; align-self: start; }
+  .stage canvas { display: block; width: 100%; height: auto; }
+  .stage canvas.overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lens { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: 12px/1.45 var(--mono); box-shadow: var(--shadow); display: none; z-index: 2; }
+  .lens table { border-collapse: collapse; margin: 4px 0; }
+  .lens td { width: 30px; text-align: center; border: 1px solid var(--border); }
+
+  .explain h3 { margin: 4px 0 2px; font-size: 20px; }
+  .explain .idx { font: 12px var(--mono); color: var(--accent); letter-spacing: 0.08em; }
+  .explain pre { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--orange); margin: 10px 0; }
+  .explain p { margin: 8px 0; }
+  .explain .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12.5px; margin-top: 10px; }
+  .explain .facts dt { color: var(--muted); }
+  .explain .facts dd { margin: 0; font-family: var(--mono); }
+  .playrow { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  #hist { width: 100%; height: 120px; display: block; margin-top: 10px; background: var(--panel-2); border-radius: 8px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 12px; }
+  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .card .v { font: 600 18px var(--mono); margin-top: 2px; word-break: break-all; }
+  .card .v.orange { color: var(--orange); }
+  .tablewrap { max-height: 420px; overflow: auto; padding: 0 12px 12px; }
+  .ref { margin: 0 12px 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 12.5px; }
+  .ref.match { border-color: var(--green); }
+  .ref.differ { border-color: var(--orange); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); padding: 0 12px 12px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  .stack { display: grid; gap: 16px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">document-scanner <span>/ playground</span></div>
+  <nav>
+    <a class="active" href="./">Pipeline</a>
+    <a href="labs.html">Concept labs</a>
+    <a href="https://github.com/cocopops9/document-scanner/tree/main/docs">Docs</a>
+    <a href="https://github.com/cocopops9/document-scanner">GitHub</a>
+  </nav>
+</header>
+
+<div class="loading" id="loading">
+  <div class="panel card">
+    <div class="spinner"></div>
+    <div id="loadmsg">Loading OpenCV.js (about 10 MB, once)</div>
+    <div class="small muted" style="margin-top:6px">The playground runs the real OpenCV functions in your browser; no image leaves your machine.</div>
+  </div>
+</div>
+
+<div class="wrap layout">
+  <aside class="stack">
+    <section class="panel">
+      <h2>1 · Input</h2>
+      <div class="body">
+        <div class="scenes" id="scenes"></div>
+        <p class="small muted" id="scenedesc" style="margin:8px 0 0"></p>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/*" hidden>
+          Drop a photo here or <u>choose a file</u>.<br>Then drag the green corners onto the sheet to measure IoU.
+        </label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>2 · Parameters <span class="pill" id="changed">repository values</span></h2>
+      <div id="params"></div>
+      <div class="body"><button class="btn" id="reset">Reset to repository values</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>3 · What-if switches</h2>
+      <div class="body">
+        <p class="small muted" style="margin-top:0">Off by default. They change the algorithm on purpose, to show the effect of two implementation details discussed in <a href="https://github.com/cocopops9/document-scanner/blob/main/docs/08-implementation-notes.md">the implementation notes</a>.</p>
+        <label class="switch"><input type="checkbox" id="wf-edge"><span><b>edgeMean reads the float value</b><br><span class="muted">The C++ code reads the first byte of each CV_32F Sobel value, which is always 0 for 8-bit input.</span></span></label>
+        <label class="switch"><input type="checkbox" id="wf-refine"><span><b>Outward refinement</b><br><span class="muted">Move both endpoints of each edge outward by 2 px instead of in opposite directions.</span></span></label>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stack">
+    <section class="panel">
+      <div class="stagebar" id="stagebar"></div>
+      <div class="viewer">
+        <div class="stage" id="stagebox">
+          <canvas id="view"></canvas>
+          <canvas id="overlay" class="overlay"></canvas>
+          <div class="lens" id="lens"></div>
+        </div>
+        <div class="explain">
+          <div class="idx" id="sidx"></div>
+          <h3 id="stitle"></h3>
+          <pre id="scode"></pre>
+          <p id="stext"></p>
+          <dl class="facts" id="sfacts"></dl>
+          <canvas id="hist" width="680" height="240" hidden></canvas>
+          <div class="playrow">
+            <button class="btn" id="prev" aria-label="Previous stage">Previous</button>
+            <button class="btn primary" id="play">Play all stages</button>
+            <button class="btn" id="next" aria-label="Next stage">Next</button>
+          </div>
+          <p class="small muted" id="shint"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Result</h2>
+      <div class="cards" id="cards"></div>
+      <div class="ref" id="ref" hidden></div>
+      <div class="legend">
+        <span><i style="background:var(--blue)"></i>0.329 · areaFit</span>
+        <span><i style="background:var(--accent)"></i>0.266 · wFit</span>
+        <span><i style="background:var(--purple)"></i>0.208 · gradFit</span>
+        <span><i style="background:var(--yellow)"></i>0.197 · ARfit</span>
+        <span>hover a row to highlight the candidate</span>
+      </div>
+      <div class="tablewrap">
+        <table class="grid" id="table">
+          <thead><tr><th>#</th><th>source</th><th>status</th><th>A / A_img</th><th>areaFit</th><th>wFit</th><th>gradFit</th><th>ARfit</th><th>score S</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="pipeline.js"></script>
+<script src="app.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js" onload="onOpenCvScript()" onerror="onOpenCvError()"></script>
+</body>
+</html>

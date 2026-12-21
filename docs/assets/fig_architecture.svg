@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 880 470" width="880" height="470"><style>text { white-space: pre; }
+</style><rect x="0.5" y="0.5" width="879" height="469" rx="14" fill="#0d1117" stroke="#30363d"/>
+<text x="24.0" y="36.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e6edf3" text-anchor="start" >Module map and call flow</text>
+<text x="24.0" y="58.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#8b949e" text-anchor="start" >arrows follow one call of exec() in src/main.cpp; moving dots show the order of the calls</text>
+<rect x="30" y="200" width="170" height="64" rx="9" fill="#161b22" stroke="#39c5cf"/>
+<text x="42.0" y="224.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >main.cpp</text>
+<text x="42.0" y="244.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >main(), exec()</text>
+<rect x="270" y="200" width="190" height="64" rx="9" fill="#161b22" stroke="#39c5cf"/>
+<text x="282.0" y="224.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >document_detector</text>
+<text x="282.0" y="244.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >detect()</text>
+<rect x="540" y="84" width="200" height="64" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="552.0" y="108.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >image_preprocessing</text>
+<text x="552.0" y="128.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >preprocessImage()</text>
+<rect x="540" y="184" width="200" height="74" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="552.0" y="208.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >contour_analysis</text>
+<text x="552.0" y="228.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >evalQuad(), edgeMean(),</text>
+<text x="552.0" y="244.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >borderFrac(), whiteness()</text>
+<rect x="540" y="300" width="200" height="64" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="552.0" y="324.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >geometry_utils</text>
+<text x="552.0" y="344.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >orderCCW(), crossSelf(), clipPt()</text>
+<rect x="270" y="76" width="190" height="64" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="282.0" y="100.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >file_io</text>
+<text x="282.0" y="120.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >saveTxt(), readGt*()</text>
+<rect x="270" y="330" width="190" height="56" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="282.0" y="354.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >evaluation</text>
+<text x="282.0" y="374.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >IoU()</text>
+<rect x="30" y="360" width="170" height="56" rx="9" fill="#161b22" stroke="#30363d"/>
+<text x="42.0" y="384.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start" >visualization</text>
+<text x="42.0" y="404.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#8b949e" text-anchor="start" >drawBoxes()</text>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>
+<path id="c0" d="M200.0,232.0 C235.0,232.0 235.0,232.0 270.0,232.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.000;0.113;1" calcMode="linear"><mpath href="#c0"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.000;0.006;0.106;0.119;1"/></circle>
+<text x="241.0" y="226.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >1</text>
+<path id="c1" d="M460.0,232.0 C500.0,232.0 500.0,116.0 540.0,116.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.125;0.237;1" calcMode="linear"><mpath href="#c1"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.125;0.131;0.231;0.244;1"/></circle>
+<text x="506.0" y="168.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >2</text>
+<path id="c2" d="M460.0,232.0 C500.0,232.0 500.0,221.0 540.0,221.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.250;0.362;1" calcMode="linear"><mpath href="#c2"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.250;0.256;0.356;0.369;1"/></circle>
+<text x="506.0" y="220.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >3</text>
+<path id="c3" d="M460.0,232.0 C500.0,232.0 500.0,332.0 540.0,332.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.375;0.487;1" calcMode="linear"><mpath href="#c3"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.375;0.381;0.481;0.494;1"/></circle>
+<text x="506.0" y="276.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >4</text>
+<path id="c4" d="M200.0,232.0 C235.0,232.0 235.0,108.0 270.0,108.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.500;0.613;1" calcMode="linear"><mpath href="#c4"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.500;0.506;0.606;0.619;1"/></circle>
+<text x="241.0" y="164.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >5  saveTxt / readGt</text>
+<path id="c5" d="M200.0,232.0 C235.0,232.0 235.0,358.0 270.0,358.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.625;0.738;1" calcMode="linear"><mpath href="#c5"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.625;0.631;0.731;0.744;1"/></circle>
+<text x="241.0" y="289.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >6  IoU</text>
+<path id="c6" d="M115.0,264.0 C115.0,264.0 115.0,360.0 115.0,360.0" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#ah)"/>
+<circle r="5" fill="#f0883e" opacity="0"><animateMotion dur="8.0s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.750;0.863;1" calcMode="linear"><mpath href="#c6"/></animateMotion><animate attributeName="opacity" dur="8.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.750;0.756;0.856;0.869;1"/></circle>
+<text x="121.0" y="306.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" fill="#e6edf3" text-anchor="start" >7  drawBoxes</text>
+<text x="270.0" y="418.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start" >writes:</text>
+<text x="330.0" y="418.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="400" fill="#f0883e" text-anchor="start" >&lt;stem&gt;_predc.txt</text>
+<text x="470.8" y="418.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="400" fill="#f0883e" text-anchor="start" >&lt;json dir&gt;/&lt;stem&gt;.json</text>
+<text x="655.4" y="418.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="400" fill="#f0883e" text-anchor="start" >output/&lt;stem&gt;_boxes.png</text>
+<text x="270.0" y="442.0" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#8b949e" text-anchor="start" >headers in include/, sources in src/; one executable: DocumentScanner</text></svg>

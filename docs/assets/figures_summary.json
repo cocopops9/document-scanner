@@ -1,0 +1,11 @@
+{
+  "maxGrad": 729.5765380859375,
+  "otsu": 79,
+  "edgeFraction": 0.11396296296296296,
+  "dpEpsilon": 6.877609295248986,
+  "perimeter": 1375.521859049797,
+  "refineRotationDeg": -0.6450320029735734,
+  "refineAreaBefore": 120272.71267046001,
+  "refineAreaAfter": 120288.76080677999,
+  "iou": 0.8991216078152856
+}
