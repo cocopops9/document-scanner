@@ -14,7 +14,7 @@
   .scene { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; cursor: pointer; background: none; }
   .scene img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
   .scene.active { border-color: var(--accent); }
-  .drop { margin-top: 10px; border: 1px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; font-size: 12.5px; color: var(--muted); }
+  .drop { display: block; margin-top: 10px; border: 1px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; font-size: 12.5px; color: var(--muted); }
   .drop.over { border-color: var(--accent); color: var(--text); }
 
   .stagebar { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; padding: 12px; }
@@ -54,7 +54,7 @@
   .ref.differ { border-color: var(--orange); }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); padding: 0 12px 12px; }
   .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
-  .stack { display: grid; gap: 16px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 </style>
 </head>
 <body>

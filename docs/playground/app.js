@@ -367,7 +367,7 @@ function drawStage(c, i, thumb) {
     if (state.gt) {
       const iou = DS.IoU(r.final, state.gt);
       if (iou.inter && iou.inter.length >= 3) {
-        ctx.fillStyle = 'rgba(240,136,62,0.28)';
+        ctx.fillStyle = 'rgba(240,136,62,0.16)';
         polyPath(ctx, iou.inter);
         ctx.fill();
       }
