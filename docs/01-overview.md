@@ -32,7 +32,7 @@ flowchart TD
     E --> S{"max S >= 0.3 ?"}
     S -- yes --> B["best candidate"]
     S -- no --> F["minAreaRect of the<br/>largest contour"]
-    B --> RF["refinement (if away from border)<br/>clip to image"]
+    B --> RF["clip to image"]
     F --> RF
     RF --> O["quad, IoU vs ground truth,<br/>_predc.txt, JSON, _boxes.png"]
 ```
@@ -44,9 +44,9 @@ flowchart TD
 | Module (header in `include/`, source in `src/`) | Responsibility | Public functions |
 |---|---|---|
 | `main.cpp` | Command line, resizing, ground-truth handling, writing outputs | `main()`, `exec()` (file-local) |
-| `document_detector` | Candidate generation, selection, refinement | `detect()` |
+| `document_detector` | Candidate generation, selection, fallback | `detect()` |
 | `image_preprocessing` | From colour photo to binary edge map | `preprocessImage()` |
-| `contour_analysis` | Gates and score of one candidate | `evalQuad()`, `edgeMean()`, `borderFrac()`, `whiteness()`, struct `Cand` |
+| `contour_analysis` | Gates and score of one candidate | `evalQuad()`, `edgeSupport()`, `borderFrac()`, `whiteness()`, struct `Cand` |
 | `geometry_utils` | Small geometric helpers | `orderCCW()`, `crossSelf()`, `clipPt()` |
 | `evaluation` | Overlap metric | `IoU()` |
 | `file_io` | Reading ground truth, writing predictions | `saveTxt()`, `readGt()`, `readGtFromCoordinatesFile()` |
@@ -78,7 +78,7 @@ Predictions are **not** scaled back to the original resolution: multiply them by
 > auto quad = detect(mini);
 > ```
 
-Working at a fixed size has two effects. It bounds the run time (every later stage is linear in the number of pixels, and the scorer is called once per candidate), and it makes the pixel-valued constants of the code (the 2 px border margin of `borderFrac()`, the 2 px refinement, the 3 x 3 kernels) mean the same thing for every input resolution.
+Working at a fixed size has two effects. It bounds the run time (every later stage is linear in the number of pixels, and the scorer is called once per candidate), and it makes the pixel-valued constants of the code (the 2 px border margin of `borderFrac()`, the 1 px edge tolerance, the 3 x 3 kernels) mean the same thing for every input resolution.
 
 ## 1.5 The running example
 
@@ -91,7 +91,7 @@ All chapters follow scene `img_1`. These are the facts of its run, as printed by
 | Otsu threshold on the rescaled gradient | t* = 79 (11.4 % of the pixels become edge pixels) |
 | contours after closing | 10 |
 | candidates generated, scored, rejected | 14, 9, 5 |
-| selected | `minAreaRect #9`, S = 0.759 |
-| IoU with the ground truth | 0.899 |
+| selected | `approxPolyDP #9`, S = 0.933 |
+| IoU with the ground truth | 0.994 |
 
 Continue with [02 Preprocessing](02-preprocessing.md).

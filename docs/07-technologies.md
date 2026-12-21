@@ -25,15 +25,16 @@ OpenCV provides the image containers (`cv::Mat`, `cv::Point2f`, `cv::RotatedRect
 | `resize` (INTER_AREA) | imgproc | `exec()` | working frame of 600 px | 01, 02 |
 | `cvtColor` (BGR2GRAY) | imgproc | `preprocessImage()`, `detect()` | luminance | 02 |
 | `createCLAHE`, `CLAHE::apply` | imgproc | `preprocessImage()` | local contrast | 02 |
-| `Sobel`, `magnitude`, `minMaxLoc`, `Mat::convertTo` | imgproc, core | `preprocessImage()`, `edgeMean()` | gradient magnitude and rescaling | 02, 08 |
+| `Sobel`, `magnitude`, `minMaxLoc`, `Mat::convertTo` | imgproc, core | `preprocessImage()` | gradient magnitude and rescaling | 02 |
 | `threshold` (OTSU) | imgproc | `preprocessImage()` | binary edge map | 02 |
 | `morphologyEx` (CLOSE) | imgproc | `preprocessImage()` | close gaps | 02 |
+| `dilate` | imgproc | `detect()` | 1 px tolerance of the edge term | 04 |
 | `findContours` | imgproc | `detect()` | borders of white regions | 03 |
 | `approxPolyDP`, `arcLength`, `isContourConvex` | imgproc | `detect()` | quadrilateral candidates | 03 |
 | `minAreaRect`, `RotatedRect::points` | imgproc, core | `detect()` | rectangle candidates, fallback | 03, 05 |
 | `Canny`, `ximgproc::createFastLineDetector` | imgproc, ximgproc | `detect()` (optional) | segment-based candidate | 03 |
 | `contourArea` | imgproc | `evalQuad()`, `IoU()` | polygon areas | 04, 06 |
-| `LineIterator` | imgproc | `edgeMean()` | pixels along each side | 04, 08 |
+| `LineIterator` | imgproc | `edgeSupport()` | pixels along each side | 04 |
 | `fillConvexPoly`, `mean` with mask | imgproc, core | `whiteness()` | mean inside and outside | 04 |
 | `intersectConvexConvex` | imgproc | `IoU()` | overlap polygon | 06 |
 | `polylines`, `putText` | imgproc | `drawBoxes()` | visualisation | 06 |
@@ -43,7 +44,7 @@ OpenCV provides the image containers (`cv::Mat`, `cv::Point2f`, `cv::RotatedRect
 
 ## 7.3 Build system: CMake
 
-`CMakeLists.txt` finds OpenCV with `find_package(OpenCV REQUIRED)`, builds one executable, `DocumentScanner`, from the eight sources and links `${OpenCV_LIBS}`. `build.sh` wraps the usual out-of-source build in `build/` (Release, parallel `make`). The `tests/` sub-project is added only when `tests/test_document_scanner.cpp` exists; that file is not in the repository (see [chapter 08](08-implementation-notes.md#10-build-and-test-scripts)).
+`CMakeLists.txt` finds OpenCV with `find_package(OpenCV REQUIRED)`, builds one executable, `DocumentScanner`, from the eight sources and links `${OpenCV_LIBS}`. `build.sh` wraps the usual out-of-source build in `build/` (Release, parallel `make`). The `tests/` sub-project builds the unit tests, a plain C++ program without a test framework, and registers it with CTest.
 
 ## 7.4 In the browser: OpenCV.js and WebAssembly
 

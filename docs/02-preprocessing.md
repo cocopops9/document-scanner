@@ -2,9 +2,9 @@
 
 [Tour index](README.md) · previous: [01 Overview](01-overview.md) · next: [03 Candidates](03-candidates.md)
 
-`preprocessImage()` turns the resized colour image into a binary map in which the outline of the sheet is a thin, closed band of white pixels. It also returns the contrast-enhanced grey image `eq`, which the scorer reuses later.
+`preprocessImage()` turns the resized colour image into a binary map in which the outline of the sheet is a thin, closed band of white pixels. It also returns the contrast-enhanced grey image `eq`, which the optional line detector uses ([3.4](03-candidates.md#34-generator-3-optional-line-segments)).
 
-> **In the code** (`src/image_preprocessing.cpp`, lines 6 to 40)
+> **In the code** (`src/image_preprocessing.cpp`, lines 6 to 22)
 > ```cpp
 > cv::cvtColor(img, gray, cv::COLOR_BGR2GRAY);
 > cv::createCLAHE(3.875, cv::Size(9, 9))->apply(gray, eq);
@@ -116,18 +116,9 @@ With `iterations = 4`, OpenCV dilates four times and then erodes four times. Fou
 
 Two effects matter for the next stage: the outline of the sheet becomes a closed band (gaps caused by low contrast or blur are bridged), and the outlines of text strokes fuse into solid blobs, which produce a few extra contours instead of hundreds of small ones.
 
-## 2.7 The "median gradient"
+## 2.7 One map, two uses
 
-After closing, `preprocessImage()` returns a value called `medGrad`, used later by the gradient term of the score:
-
-> **In the code** (`src/image_preprocessing.cpp`, lines 26 to 39)
-> ```cpp
-> std::vector<uchar> v;
-> for (...) if (mag.at<uchar>(r, c)) v.push_back(mag.at<uchar>(r, c));
-> return v.empty() ? 0 : v[v.size() / 2];
-> ```
-
-Two facts follow directly from the code. `mag` is binary at this point, so every collected value is 255 and `medGrad` is 255 whenever at least one edge pixel exists (0 otherwise). And the vector is not sorted, so even for non-binary data the element at `size()/2` would be the middle element in raster order, not the median. On every scene in this repository, `medGrad = 255`. See [chapter 08](08-implementation-notes.md#2-medgrad-is-a-constant).
+The closed edge map leaves this stage and is used twice. Its contours propose the candidates (chapter 03), and a copy dilated by 1 px tells the scorer whether the sides of a candidate lie on edges (chapter 04).
 
 ## References
 

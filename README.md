@@ -39,7 +39,7 @@ flowchart LR
     C --> D["contours"]
     D --> E["candidate<br/>quadrilaterals"]
     E --> F["score<br/>each one"]
-    F --> G["best one,<br/>refined"]
+    F --> G["best one"]
     G --> H["corners, IoU,<br/>JSON, image"]
 ```
 
@@ -50,7 +50,7 @@ The detector also runs in your browser, on OpenCV compiled to WebAssembly. Photo
 | Page | What you can do |
 |---|---|
 | [**Pipeline playground**](https://cocopops9.github.io/document-scanner/playground/) | step through the nine stages, hover over a pixel to see its Sobel computation, inspect every contour and candidate, move any parameter, drag the reference corners and watch IoU change, load your own photo |
-| [**Concept labs**](https://cocopops9.github.io/document-scanner/playground/labs.html) | six small experiments: Otsu's threshold, Douglas-Peucker on a curve you draw, minimum-area rectangle, vertex order, refinement, IoU |
+| [**Concept labs**](https://cocopops9.github.io/document-scanner/playground/labs.html) | six small experiments: Otsu's threshold, Douglas-Peucker on a curve you draw, minimum-area rectangle, vertex order, edge support, IoU |
 
 On the three bundled scenes the browser version selects the same candidate as the C++ program and gives the same IoU to six decimals.
 
@@ -133,41 +133,41 @@ Details: [chapter 03](docs/03-candidates.md)
 Candidates that are too small (under 2.9 % of the image) or that lie mostly on the image border are rejected. The others receive a score that says how much they look like a sheet of paper:
 
 ```math
-S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}
+S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{edgeFit} + 0.197\,\text{ARfit}
 ```
 
 | Term | Question | Best value |
 |---|---|---|
 | areaFit | does it cover a plausible part of the photo? | 45.8 % of the image |
 | wFit | does the inside differ in brightness from the outside? | ratio of 1.5 or more |
-| gradFit | do its sides lie on edges? | see the note below |
+| edgeFit | do its sides lie on edges? | 100 % of their length |
 | ARfit | does it have the proportions of A4? | 1.414 |
 
 <p align="center"><img src="docs/assets/fig_scoring.svg" alt="Leaderboard of the real candidates, with the contribution of every term" width="880"></p>
 
-> **Note.** In the current code gradFit is always 0, because `edgeMean()` reads one byte of a floating-point value. The highest reachable score is therefore 0.792, and nothing checks that the sides follow real edges. [Proof and measurements](docs/08-implementation-notes.md#1-the-edge-term-is-always-zero).
+The edge term settles the closest contest. The two candidates below come from the same contour and earn similar points from the other terms, but only one of them follows the sheet:
+
+<p align="center"><img src="docs/assets/fig_support.svg" alt="Two candidates walked pixel by pixel over the edge map: 41 percent of the rectangle lies on edges, 100 percent of the selected quadrilateral" width="880"></p>
 
 Details: [chapter 04](docs/04-scoring.md)
 </details>
 
 <details>
-<summary><b>Step 7. Select, refine, clip</b></summary>
+<summary><b>Step 7. Select</b></summary>
 <br>
 
-The best score wins if it is at least 0.3. Otherwise the program falls back to the rectangle around the largest contour. A last step then moves the corners by a few pixels. The code calls it "Refine ±2 px", but its measured effect is a rotation of 0.645°, magnified 20 times here:
+The best score wins if it is at least 0.3. Otherwise the program falls back to the rectangle around the largest contour, and if there is no contour at all it reports that no document was found. The corners are finally clipped to the image.
 
-<p align="center"><img src="docs/assets/fig_refine.svg" alt="Measured displacement of the four corners during refinement" width="860"></p>
-
-Details: [chapter 05](docs/05-selection-refinement.md)
+Details: [chapter 05](docs/05-selection.md)
 </details>
 
 <details>
 <summary><b>Step 8. Compare with the truth</b> (IoU)</summary>
 <br>
 
-**Intersection over Union** divides the area shared by the detected and the reference outline by the area they cover together. It is 1 for a perfect match and 0 when they do not touch.
+**Intersection over Union** divides the area shared by the detected and the reference outline by the area they cover together. It is 1 for a perfect match and 0 when they do not touch. The selected outline of `img_1` reaches 0.994, too close to show a difference, so the figure uses the rejected rectangle.
 
-<p align="center"><img src="docs/assets/fig_iou.svg" alt="Construction of IoU from the real detection and ground truth" width="860"></p>
+<p align="center"><img src="docs/assets/fig_iou.svg" alt="Construction of IoU from a rejected candidate and the ground truth" width="860"></p>
 
 Details: [chapter 06](docs/06-evaluation.md)
 </details>
@@ -178,12 +178,18 @@ Details: [chapter 06](docs/06-evaluation.md)
 
 | Scene | Difficulty | Selected candidate | Score | IoU |
 |---|---|---|---|---|
-| `img_1` | dark desk | `minAreaRect #9` | 0.759 | 0.899 |
-| `img_2` | low contrast, strong rotation | `minAreaRect #9` | 0.702 | 0.884 |
-| `img_3` | a card and a phone as distractors | `minAreaRect #17` | 0.717 | 0.945 |
-| | | | **mean** | **0.909** |
+| `img_1` | dark desk | `approxPolyDP #9` | 0.933 | 0.994 |
+| `img_2` | low contrast, strong rotation | `approxPolyDP #9` | 0.892 | 0.991 |
+| `img_3` | a card and a phone as distractors | `approxPolyDP #17` | 0.915 | 0.992 |
+| | | | **mean** | **0.992** |
 
-These three scenes are synthetic, rendered with exactly known corners. They show how the program behaves, but they are too few and too clean to predict its accuracy on real photos. In all three, a rectangle was preferred to a more accurate outline that was also among the candidates (IoU above 0.99): [chapter 04](docs/04-scoring.md#44-what-the-scores-reward-a-measured-observation) explains why.
+These three scenes are clean, synthetic and too few to predict accuracy. A [benchmark](docs/09-reproducing.md#95-measuring-the-detector) on 1000 random synthetic photos, with varied sheets, backgrounds, objects, shadows and noise, gives a broader picture:
+
+| Mean IoU | Median IoU | IoU of 0.95 or more | IoU below 0.50 (sheet missed) |
+|---|---|---|---|
+| 0.916 | 0.980 | 60.1 % of the photos | 2.4 % of the photos |
+
+There is no measurement on real photos yet, because none is included in the repository.
 
 ## Usage
 
@@ -231,7 +237,7 @@ g++ -O2 -std=c++17 ../docs/tools/make_scenes.cpp -o make_scenes $(pkg-config --c
 ./DocumentScanner --dataset scenes/input
 ```
 
-The last line printed should be `Mean IoU=0.909263`; the last digits can vary with the OpenCV version. Look at `output/img_1_boxes.png` for the result.
+The last line printed should be `Mean IoU=0.99233`; the last digits can vary with the OpenCV version. Look at `output/img_1_boxes.png` for the result.
 
 ### 4. Run it on your own photos
 
@@ -245,11 +251,11 @@ The last line printed should be `Mean IoU=0.909263`; the last digits can vary wi
 `truth.txt` contains four corners, in any order, expressed **in a 450 x 600 frame** whatever the size of the photo:
 
 ```text
-(119,113),(378,130),(352,501),(92,484)
+(123,112),(376,142),(349,503),(93,469)
 ```
 
-> [!WARNING]
-> If `../data/ground_truth/coordinates.txt` exists relative to the current directory, it takes priority and `truth.txt` is ignored. This is the case when you run from `build/`. An image that is not listed in that file is compared with a placeholder square, so its IoU is meaningless (the detected corners are still valid). To avoid this, run the program from another directory, such as the repository root: `build/DocumentScanner photo.jpg truth.txt`.
+> [!NOTE]
+> Without `truth.txt`, the program also looks for the image name in `../data/ground_truth/coordinates.txt`, relative to the current directory. From `build/` that is the file of this repository, so do not name your own photo `img_1` to `img_10`. For any other name it prints a warning, and IoU is -1.
 
 #### Dataset mode
 
@@ -281,7 +287,7 @@ Files are written to the current directory:
 | File | Content |
 |---|---|
 | `<name>_predc.txt` | the four corners, clockwise from the top-most one |
-| `json/<name>.json` (dataset mode: `path/to/input/json/`) | working size, detected corners, reference corners, IoU (-1 without a reference) |
+| `json/<name>.json` (dataset mode: `path/to/input/json/`) | working size, detected corners, reference corners, IoU (-1 without a reference, 0 if no document was found) |
 | `output/<name>_boxes.png` | detection in red, reference in green |
 
 > [!TIP]
@@ -289,7 +295,11 @@ Files are written to the current directory:
 
 ### Tests
 
-`run_tests.sh` calls CTest, but the unit test source `tests/test_document_scanner.cpp` is not in the repository, so there is currently nothing to run. CMake skips the tests and builds normally; it will include them if the file is added.
+```bash
+./run_tests.sh    # after ./build.sh
+```
+
+The unit tests cover the score, the detection of a sheet in perspective, images without a document, IoU and the ground-truth files.
 
 ## Project layout
 
@@ -306,7 +316,7 @@ document-scanner/
 │   └── visualization.cpp         drawing
 ├── include/                      one header per module
 ├── data/ground_truth/            corners of the original photos (photos not included)
-├── tests/                        CMake file for the unit tests
+├── tests/                        unit tests
 └── docs/
     ├── 01 to 09                  the guided tour
     ├── playground/               interactive pages
@@ -324,15 +334,15 @@ The [guided tour](docs/README.md) goes deeper into every step, with the mathemat
 | 02 | [Preprocessing](docs/02-preprocessing.md) | CLAHE, Sobel, Otsu, closing |
 | 03 | [Candidates](docs/03-candidates.md) | contours, Douglas-Peucker, rotating calipers |
 | 04 | [Scoring](docs/04-scoring.md) | gates, fitness terms, leaderboards |
-| 05 | [Selection and refinement](docs/05-selection-refinement.md) | threshold, fallback, the ±2 px step |
+| 05 | [Selection](docs/05-selection.md) | threshold, fallback, clipping |
 | 06 | [Evaluation](docs/06-evaluation.md) | IoU, ground truth, output files |
 | 07 | [Technologies](docs/07-technologies.md) | C++17, OpenCV, CMake, WebAssembly |
-| 08 | [Implementation notes](docs/08-implementation-notes.md) | where the code differs from its intent, with evidence |
-| 09 | [Reproducing the figures](docs/09-reproducing.md) | how the animations are generated and checked |
+| 08 | [Implementation notes](docs/08-implementation-notes.md) | defects found and fixed, their effect, what remains |
+| 09 | [Reproducing the figures](docs/09-reproducing.md) | how the animations are generated and checked, the benchmark |
 
 ## Known limitations
 
-* The edge term of the score is inactive, and the area term favours rectangles that are slightly too large ([notes 1 and 4](docs/08-implementation-notes.md)).
-* The "±2 px" refinement rotates the outline and slightly lowers IoU on the bundled scenes ([note 3](docs/08-implementation-notes.md#3-the-refinement-rotates-the-quadrilateral)).
-* A completely uniform image has no contours and leads to undefined behaviour ([note 7](docs/08-implementation-notes.md#7-empty-edge-map)).
-* The weights assume a single light or dark sheet with A4 proportions that fills roughly half of the photo.
+* If the outline of the sheet is interrupted, for example by an object that touches it, a sharp picture printed on the page can be selected instead ([note 7](docs/08-implementation-notes.md#7-a-crisp-picture-can-beat-a-broken-outline)).
+* The score assumes a single light or dark sheet with A4 proportions that fills roughly half of the photo.
+* The output does not say how reliable a detection is, or whether the fallback was used ([note 8](docs/08-implementation-notes.md#8-other-limitations)).
+* Accuracy has been measured on synthetic photos only.

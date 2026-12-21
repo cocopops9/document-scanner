@@ -22,7 +22,7 @@ Every contour is then passed to two candidate generators.
 
 <p align="center"><img src="assets/fig_dp.svg" alt="Douglas-Peucker recursion on the real outer contour, with the epsilon band" width="860"></p>
 
-> **In the code** (`src/document_detector.cpp`, lines 31 to 41)
+> **In the code** (`src/document_detector.cpp`, lines 34 to 45)
 > ```cpp
 > cv::approxPolyDP(cont, ap, 0.005 * cv::arcLength(cont, true), true);
 > if (ap.size() == 4 && cv::isContourConvex(ap)) { ... orderCCW(q); evalQuad(q, ...); }
@@ -47,7 +47,7 @@ A result becomes a candidate only if it has **exactly four vertices** and `cv::i
 
 <p align="center"><img src="assets/fig_minarearect.svg" alt="Rotating calipers: one enclosing rectangle per hull edge, the smallest highlighted" width="860"></p>
 
-> **In the code** (`src/document_detector.cpp`, lines 44 to 52)
+> **In the code** (`src/document_detector.cpp`, lines 47 to 56)
 > ```cpp
 > cv::RotatedRect rr = cv::minAreaRect(cont);
 > rr.points(r);           // 4 corners
@@ -62,13 +62,13 @@ Every contour, whatever its shape, also yields the rotated rectangle of minimum 
 
 where $u_e$ is the unit vector along edge $e$ and $v_e$ its normal. Rotating calipers visit the edges in order and update the four extreme points incrementally, which gives $O(h)$ time for a hull of $h$ vertices.
 
-For contour #9 the hull has 24 edges; the smallest rectangle measures 394.1 x 305.2 px (area 120 272.7 px²). The figure compares it with the Douglas-Peucker quadrilateral (dashed): a rectangle cannot follow the perspective taper of the sheet, so it overshoots on one side. In chapter 04 you will see that this overshooting rectangle nevertheless receives the highest score. Drag points around in [lab 3](playground/labs.html#calipers).
+For contour #9 the hull has 24 edges; the smallest rectangle measures 394.1 x 305.2 px (area 120 272.7 px²). The figure compares it with the Douglas-Peucker quadrilateral (dashed): a rectangle cannot follow the perspective taper of the sheet, so it overshoots on one side. Chapter 04 shows how the score tells the two apart. Drag points around in [lab 3](playground/labs.html#calipers).
 
 ## 3.4 Generator 3 (optional): line segments
 
 When the installed OpenCV provides the contrib module `ximgproc`, a third candidate is added:
 
-> **In the code** (`src/document_detector.cpp`, lines 54 to 87)
+> **In the code** (`src/document_detector.cpp`, lines 58 to 91)
 > ```cpp
 > cv::Canny(eq, edges, 50, 150);
 > auto fld = cv::ximgproc::createFastLineDetector();
@@ -83,14 +83,14 @@ When the installed OpenCV provides the contrib module `ximgproc`, a third candid
 Three remarks, verified on the code and on the installed headers:
 
 * The branch is compiled whenever the macro `HAVE_OPENCV_XIMGPROC` is defined. `opencv2/opencv.hpp` includes `opencv2/opencv_modules.hpp`, which defines it for every module OpenCV was built with, so the branch is active whenever contrib is installed, independently of the check in `CMakeLists.txt`.
-* The code comment says "Line segment detection + RANSAC", but no RANSAC (random sample consensus) step exists: the four longest segments are used as they are.
-* This candidate is a rectangle as well, so it shares the limitation of 3.3. On `img_1` it scores 0.755, second after the winner. OpenCV.js does not include `ximgproc`, so the playground skips this generator; on the bundled scenes it never wins, which is why the playground still reproduces the C++ result.
+* The four longest segments are used as they are: there is no robust fit, so a long segment inside the page or on another object distorts the rectangle.
+* This candidate is a rectangle as well, so it shares the limitation of 3.3. On `img_1` it scores 0.856, behind both Douglas-Peucker quadrilaterals. OpenCV.js does not include `ximgproc`, so the playground skips this generator; on the bundled scenes it never wins, which is why the playground still reproduces the C++ result.
 
 ## 3.5 A canonical vertex order: `orderCCW()`
 
 <p align="center"><img src="assets/fig_order.svg" alt="orderCCW on the real approxPolyDP output: centroid, angles, sorting, rotation to the top-most vertex" width="860"></p>
 
-> **In the code** (`src/geometry_utils.cpp`, lines 5 to 30)
+> **In the code** (`src/geometry_utils.cpp`, lines 7 to 32)
 > ```cpp
 > Point2f c = mean of the 4 points;
 > std::sort(q.begin(), q.end(), by atan2(p.y - c.y, p.x - c.x));

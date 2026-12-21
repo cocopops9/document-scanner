@@ -11,7 +11,7 @@ flowchart LR
     A["01 Overview<br/>problem, modules,<br/>coordinate frames"] --> B["02 Preprocessing<br/>resize, CLAHE, Sobel,<br/>Otsu, closing"]
     B --> C["03 Candidates<br/>contours, Douglas-Peucker,<br/>minAreaRect, vertex order"]
     C --> D["04 Scoring<br/>gates, fitness terms,<br/>weights, leaderboard"]
-    D --> E["05 Selection and refinement<br/>threshold, fallback,<br/>refinement, clipping"]
+    D --> E["05 Selection<br/>threshold, fallback,<br/>clipping"]
     E --> F["06 Evaluation and outputs<br/>IoU, ground truth,<br/>files written"]
     F --> G["07 Technologies"]
     G --> H["08 Implementation notes"]
@@ -23,19 +23,19 @@ flowchart LR
 | 01 | [Overview](01-overview.md) | What the program computes, how the modules call each other, which coordinate frame every number lives in | module map, coordinate frames |
 | 02 | [Preprocessing](02-preprocessing.md) | How a colour photo becomes a binary edge map: INTER_AREA resizing, CLAHE, Sobel gradients, Otsu's threshold, morphological closing | CLAHE tile, Sobel patch, Otsu sweep, closing crop |
 | 03 | [Candidate generation](03-candidates.md) | How quadrilaterals are proposed: Suzuki-Abe contour following, Douglas-Peucker simplification, rotating calipers, the optional line detector, and the canonical vertex order | Douglas-Peucker steps, rotating calipers, orderCCW |
-| 04 | [Scoring](04-scoring.md) | The three gates, the four fitness terms and their weights, and why a rectangle usually beats the true outline | fitness curves, two real leaderboards |
-| 05 | [Selection and refinement](05-selection-refinement.md) | The acceptance threshold, the fallback, what the "±2 px" step really does, clipping | refinement vectors |
+| 04 | [Scoring](04-scoring.md) | The three gates, the four fitness terms and their weights, and how the edge term separates the true outline from an enclosing rectangle | fitness curves, edge support, two real leaderboards |
+| 05 | [Selection](05-selection.md) | The acceptance threshold, the fallback, what happens when nothing is found, clipping | |
 | 06 | [Evaluation and outputs](06-evaluation.md) | Intersection over Union, how ground truth is scaled, every file the program writes | IoU construction |
 | 07 | [Technologies](07-technologies.md) | C++17, OpenCV modules and functions, CMake, OpenCV.js and WebAssembly for the playground | function map |
-| 08 | [Implementation notes](08-implementation-notes.md) | Verified, reproducible observations about the current code, with evidence | |
-| 09 | [Reproducing the figures](09-reproducing.md) | How every figure and the playground data are generated and checked | |
+| 08 | [Implementation notes](08-implementation-notes.md) | The defects found while writing this tour, how they were fixed, what the fixes changed, and the limitations that remain | |
+| 09 | [Reproducing the figures](09-reproducing.md) | How every figure and the playground data are generated and checked, and how accuracy is measured | |
 
 ## Interactive companions
 
 GitHub renders animated images in Markdown but never runs scripts, so the interactive material is in two web pages under [`playground/`](playground/). Both are static files: they work from GitHub Pages or from a local web server.
 
-* **Pipeline playground** ([`playground/index.html`](playground/index.html)): runs the detector in the browser with OpenCV.js. It is a line-by-line port of `src/document_detector.cpp`; on the three bundled scenes it selects the same candidate as the C++ program, with scores equal to within 10⁻⁶ and identical IoU. You can step through the nine stages, hover over pixels to see the Sobel computation, inspect every contour and candidate, change any parameter, toggle two "what-if" switches, drag the ground-truth corners and upload your own photo.
-* **Concept labs** ([`playground/labs.html`](playground/labs.html)): six small experiments, one per algorithm: Otsu's threshold on a real histogram, Douglas-Peucker on a real contour or on a curve you draw, rotating calipers on draggable points, vertex ordering with the gates of `evalQuad()`, the refinement step, and IoU.
+* **Pipeline playground** ([`playground/index.html`](playground/index.html)): runs the detector in the browser with OpenCV.js. It is a line-by-line port of `src/document_detector.cpp`; on the three bundled scenes it selects the same candidate as the C++ program, with scores equal to within 10⁻⁶ and identical IoU. You can step through the nine stages, hover over pixels to see the Sobel computation, inspect every contour and candidate, change any parameter, bring back two defects of the original program with the "what-if" switches, drag the ground-truth corners and upload your own photo.
+* **Concept labs** ([`playground/labs.html`](playground/labs.html)): six small experiments, one per algorithm: Otsu's threshold on a real histogram, Douglas-Peucker on a real contour or on a curve you draw, rotating calipers on draggable points, vertex ordering with the gates of `evalQuad()`, edge support on a real edge map, and IoU.
 
 To open them locally:
 

@@ -1,10 +1,10 @@
 # 04 · Scoring the candidates
 
-[Tour index](README.md) · previous: [03 Candidates](03-candidates.md) · next: [05 Selection and refinement](05-selection-refinement.md)
+[Tour index](README.md) · previous: [03 Candidates](03-candidates.md) · next: [05 Selection](05-selection.md)
 
 Every quadrilateral proposed in chapter 03 goes through `evalQuad()`. It first applies three **gates** (hard rejections), then combines four **fitness terms** in $[0, 1]$ (one of them can become negative) into a weighted score $S$.
 
-> **In the code** (`src/contour_analysis.cpp`, lines 60 to 86)
+> **In the code** (`src/contour_analysis.cpp`, lines 59 to 85)
 > ```cpp
 > if (crossSelf(q)) return;
 > double A = fabs(cv::contourArea(q));
@@ -14,9 +14,9 @@ Every quadrilateral proposed in chapter 03 goes through `evalQuad()`. It first a
 > double areaFit = 1 - std::abs(A - 0.458 * Aimg) / (0.458 * Aimg);
 > double ar = std::max(|q0 q1|, |q1 q2|) / std::min(|q0 q1|, |q1 q2|);
 > double ARfit = 1 - std::min(std::abs(ar - 1.414) / 1.0, 1.0);
-> double gradFit = medGrad > 1 ? std::clamp(edgeMean(q, eq) / (edgeMean(q, eq) + medGrad), 0.0, 1.0) : 0.5;
+> double edgeFit = edgeSupport(q, edges);
 > double wFit = whiteness(q, gray);
-> double score = 0.329 * areaFit + 0.266 * wFit + 0.208 * gradFit + 0.197 * ARfit;
+> double score = 0.329 * areaFit + 0.266 * wFit + 0.208 * edgeFit + 0.197 * ARfit;
 > ```
 
 ## 4.1 The gates
@@ -61,57 +61,76 @@ w = \frac{m_\text{in}}{m_\text{out}}, \quad w \leftarrow \max(w, 1/w), \qquad \t
 
 Because $w$ is inverted when it is below 1, the term rewards contrast in either direction: a dark sheet on a light table scores as well as a white sheet on a dark one. It saturates at a ratio of 1.5, which a white sheet on a dark desk exceeds easily: on `img_1` every scored candidate has wFit = 1.
 
-**Edge strength.**
+**Edge support.** The first three terms describe a plausible sheet, but none of them looks at where the sides are. This one does. It walks along the four sides pixel by pixel and counts how many of those pixels lie on an edge:
 
 ```math
-\text{gradFit} = \frac{e}{e + \text{medGrad}}, \qquad e = \text{edgeMean}(q)
+\text{edgeFit} = \frac{\text{side pixels that are on the edge map}}{\text{all side pixels}} \in [0, 1]
 ```
 
-The intent is to reward quadrilaterals whose sides lie on strong edges. In the current code, however, $e = 0$ for every 8-bit image (the function reads the first byte of a 32-bit float, which is always zero for the small integers a Sobel filter produces), and `medGrad` is 255. The term is therefore identically 0, and 20.8 % of the weight never contributes. The proof and the measurements are in [chapter 08](08-implementation-notes.md#1-the-edge-term-is-always-zero).
+<p align="center"><img src="assets/fig_support.svg" alt="Two candidates of the same contour walked pixel by pixel: the rectangle has 41 percent of its sides on edges, the selected quadrilateral 100 percent" width="880"></p>
+
+> **In the code** (`src/contour_analysis.cpp`, lines 7 to 22, and `src/document_detector.cpp`, lines 28 to 30)
+> ```cpp
+> cv::dilate(mag, edgeMap, Mat());          // once per image: 1 px of tolerance
+>
+> cv::LineIterator it(edges, q[i], q[(i + 1) & 3], 8);
+> for (int j = 0; j < it.count; ++j, ++it) {
+>     if (**it) ++onEdge;
+>     ++n;
+> }
+> return n ? static_cast<double>(onEdge) / n : 0;
+> ```
+
+* The edge map is the closed map of chapter 02, dilated once with a 3 x 3 square. The dilation tolerates a side that runs 1 px beside the edge it follows, which rounding alone can cause.
+* `cv::LineIterator` visits the pixels of each side with Bresenham's algorithm and skips the parts of a side that lie outside the image.
+* The term needs no normalisation: it is already a fraction.
+
+Drag the corners over the real edge map, and change the tolerance, in [lab 5](playground/labs.html#support).
 
 **Score.**
 
 ```math
-S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}
+S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{edgeFit} + 0.197\,\text{ARfit}
 ```
 
-The weights sum to 1. With gradFit fixed at 0, the largest reachable score is $0.329 + 0.266 + 0.197 = 0.792$.
+The weights sum to 1, so 1 is the highest reachable score.
 
 ## 4.3 Two real leaderboards
 
 <p align="center"><img src="assets/fig_scoring.svg" alt="Animated stacked-bar leaderboard of the img_1 candidates" width="880"></p>
 
-On the cluttered scene `img_3` (a business card and a phone next to the sheet) the ranking is similar; the distractors are either rejected by the area gate or score at most 0.315:
+On the cluttered scene `img_3` (a business card and a phone next to the sheet) the ranking is similar; the smaller regions are either rejected by the area gate or score at most 0.453:
 
 <p align="center"><img src="assets/fig_scoring_img3.svg" alt="Leaderboard of the img_3 candidates" width="880"></p>
 
 The same tables, with every term and a link between each row and its outline on the image, are in the [playground](playground/index.html) (stage 8).
 
-## 4.4 What the scores reward: a measured observation
+## 4.4 The edge term decides
 
-On all three bundled scenes, the true outline of the sheet is available as a candidate (the Douglas-Peucker quadrilateral of the outer contour), yet a rectangle wins:
+In every scene the outer contour of the sheet proposes two candidates: its Douglas-Peucker quadrilateral and its minimum-area rectangle. The quadrilateral is the accurate one, because a rectangle cannot follow the perspective. The score has to tell them apart:
 
-| Scene | Selected (score, IoU) | Douglas-Peucker quadrilateral (score, IoU) | FastLineDetector rectangle (score, IoU) |
-|---|---|---|---|
-| `img_1` | `minAreaRect #9` (0.759, **0.899**) | `approxPolyDP #9` (0.725, **0.994**) | 0.755, 0.906 |
-| `img_2` | `minAreaRect #9` (0.702, **0.884**) | `approxPolyDP #9` (0.684, **0.991**) | 0.699, 0.891 |
-| `img_3` | `minAreaRect #17` (0.717, **0.945**) | `approxPolyDP #17` (0.707, **0.992**) | 0.716, 0.959 |
+| Scene | Candidate | areaFit | wFit | ARfit | edgeFit | S | IoU |
+|---|---|---|---|---|---|---|---|
+| `img_1` | `approxPolyDP #9` (selected) | 0.881 | 1.000 | 0.858 | **1.000** | **0.933** | 0.994 |
+| | `minAreaRect #9` | 0.973 | 1.000 | 0.877 | **0.413** | 0.845 | 0.901 |
+| `img_2` | `approxPolyDP #9` (selected) | 0.858 | 0.950 | 0.755 | **1.000** | **0.892** | 0.991 |
+| | `minAreaRect #9` | 0.962 | 0.819 | 0.850 | **0.315** | 0.767 | 0.887 |
+| `img_3` | `approxPolyDP #17` (selected) | 0.746 | 1.000 | 0.993 | **1.000** | **0.915** | 0.992 |
+| | `minAreaRect #17` | 0.783 | 1.000 | 0.982 | **0.415** | 0.803 | 0.946 |
 
-(IoU of the Douglas-Peucker quadrilateral measured before refinement.)
+On `img_1` the sheet covers 40.3 % of the image, below the 45.8 % target, so the larger rectangle earns *more* from areaFit and from ARfit: 0.034 points in total. The edge term answers with $0.208 \times (1 - 0.413) = 0.122$ points in favour of the outline that lies on the edges, and the accurate candidate wins.
 
-The decomposition explains it. On `img_1` the sheet covers $r = 0.403$ of the image, below the 0.458 target, so any larger candidate gains area fitness. The enclosing rectangle of the outer contour covers $r = 0.445$: its areaFit is 0.973 against 0.881, worth $0.329 \times 0.092 = 0.030$ points; the aspect-ratio terms differ by 0.004 and the contrast term is saturated for both. With the edge term inactive, nothing measures whether the sides of the candidate actually lie on the edges of the sheet, so the rectangle that overshoots the tapered side wins by 0.034.
-
-Scope of the observation: it is measured on three synthetic scenes in which the sheet covers 34 % to 40 % of the frame. On photographs where the sheet covers more than 45.8 % of the image, the area prior pushes the other way and favours the smaller candidate. The original photographs are not in the repository, so the effect on them cannot be quantified here.
-
-The hypothesis can be tested by changing one thing at a time. These runs use the JavaScript port of the playground (same results as the C++ program at default settings) and report the selected candidate and its IoU:
+Changing one thing at a time shows which term is responsible. The table gives the selected candidate and its IoU; reproduce every row with the sliders of the [playground](playground/index.html):
 
 | Change | `img_1` | `img_2` | `img_3` |
 |---|---|---|---|
-| none (repository) | `minAreaRect #9`, 0.899 | `minAreaRect #9`, 0.884 | `minAreaRect #17`, 0.945 |
-| weight of areaFit = 0 | `minAreaRect #8`, 0.914 | `approxPolyDP #8`, 0.983 | `approxPolyDP #17`, 0.987 |
-| area target = 0.40 | `approxPolyDP #9`, 0.984 | `approxPolyDP #9`, 0.982 | `minAreaRect #17`, 0.945 |
-| edgeMean reads the float value | unchanged, 0.899 | unchanged, 0.884 | unchanged, 0.945 |
+| none (repository) | `approxPolyDP #9`, 0.994 | `approxPolyDP #9`, 0.991 | `approxPolyDP #17`, 0.992 |
+| weight of edgeFit = 0 | `minAreaRect #9`, 0.901 | `minAreaRect #9`, 0.887 | `minAreaRect #17`, 0.946 |
+| weight of areaFit = 0 | unchanged | unchanged | unchanged |
+| area target = 0.40 or 0.60 | unchanged | unchanged | unchanged |
 
-The last row is informative too. Even when `edgeMean()` reads the actual float, the filter it uses, `Sobel(eq, sob, CV_32F, 1, 1)`, is the mixed second derivative $\partial^2 I / \partial x \partial y$, which responds to corners and texture rather than to straight edges; normalised by 255, gradFit stays between 0.03 and 0.09 and barely separates the candidates. Reproduce every row in the [playground](playground/index.html) with the sliders and the what-if switches.
+Without the edge term the rectangle wins everywhere; with it, the choice no longer depends on the exact area prior. The first version of the program behaved like the second row, because of a bug that kept this term at 0 ([chapter 08](08-implementation-notes.md#1-the-edge-term-was-always-zero)).
 
-Continue with [05 Selection and refinement](05-selection-refinement.md).
+Three scenes illustrate the mechanism but do not measure accuracy. [Section 9.5](09-reproducing.md#95-measuring-the-detector) does that on 1000 random synthetic photos, and [chapter 08](08-implementation-notes.md#7-a-crisp-picture-can-beat-a-broken-outline) shows a case in which the edge term chooses wrongly.
+
+Continue with [05 Selection](05-selection.md).
