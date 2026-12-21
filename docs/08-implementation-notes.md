@@ -49,7 +49,7 @@ best[i] -= 2 * n;               // start of the side: inwards
 best[(i + 1) & 3] += 2 * n;     // end of the side: outwards
 ```
 
-An offset would move both ends in the same direction. Moving them in opposite directions turns the side about its midpoint, and over the four sides vertex $q_i$ moves by about $`2\,(n_{i-1} - n_i)`$: for a near-rectangle, a vector of length $2\sqrt 2 \approx 2.83$ px tangent to a circle around the centre. The step **rotated** the quadrilateral.
+An offset would move both ends in the same direction. Moving them in opposite directions turns the side about its midpoint, and over the four sides vertex $q_i$ moves by about $2(n_{i-1} - n_i)$: for a near-rectangle, a vector of length $2\sqrt 2 \approx 2.83$ px tangent to a circle around the centre. The step **rotated** the quadrilateral.
 
 **Measurement.** On `img_1` the outline turned by 0.645° and its area changed by 0.01 %. With the edge term fixed, applying this step would lower the IoU of all three scenes: 0.994 to 0.984, 0.991 to 0.982 and 0.992 to 0.987.
 
