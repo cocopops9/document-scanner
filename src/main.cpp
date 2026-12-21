@@ -26,6 +26,7 @@ static double exec(const fs::path& imgP, const fs::path& gtP, const fs::path& js
     cv::resize(src, mini, {}, sc, sc, cv::INTER_AREA);
 
     auto quad = detect(mini);
+    if(quad.empty()) std::cerr << "Warning: no document found in " << imgP.filename() << std::endl;
     for(auto& p : quad) clipPt(p, mini.cols, mini.rows);
     
     // Save prediction in current directory
@@ -38,24 +39,8 @@ static double exec(const fs::path& imgP, const fs::path& gtP, const fs::path& js
     std::vector<Point2f> gt;
     double iou = -1;
     
-    if(!coordFile.empty() && fs::exists(coordFile)) {
-        // Use the coordinates.txt file
-        std::string imgName = imgP.stem().string();
-        auto gt_orig = readGtFromCoordinatesFile(coordFile, imgName);
-        
-        if(!gt_orig.empty()) {
-            // Scale coordinates to match mini image dimensions
-            // Original coordinates seem to be in full resolution, so scale them down
-            for(const auto& p : gt_orig) {
-                float scaled_x = p.x * sc;
-                float scaled_y = p.y * sc;
-                gt.emplace_back(scaled_x, scaled_y);
-            }
-            for(auto& p : gt) clipPt(p, mini.cols, mini.rows);
-            iou = IoU(quad, gt);
-        }
-    } else if(!gtP.empty() && fs::exists(gtP)) {
-        // Use individual ground truth file
+    if(!gtP.empty()) {
+        // Ground truth file given on the command line: it has priority
         auto gt_orig = readGt(gtP);
         for(const auto& p : gt_orig) {
             // Scale from (0,0)-(449,599) to mini image dimensions
@@ -63,8 +48,21 @@ static double exec(const fs::path& imgP, const fs::path& gtP, const fs::path& js
             float scaled_y = (p.y / 599.0f) * (mini.rows - 1);
             gt.emplace_back(scaled_x, scaled_y);
         }
+    } else if(!coordFile.empty() && fs::exists(coordFile)) {
+        // Use the coordinates.txt file
+        auto gt_orig = readGtFromCoordinatesFile(coordFile, imgP.stem().string());
+        for(const auto& p : gt_orig) {
+            // Original coordinates are in full resolution, so scale them down
+            float scaled_x = p.x * sc;
+            float scaled_y = p.y * sc;
+            gt.emplace_back(scaled_x, scaled_y);
+        }
+    }
+
+    if(!gt.empty()) {
         for(auto& p : gt) clipPt(p, mini.cols, mini.rows);
-        iou = IoU(quad, gt);
+        // A missed document counts as zero overlap
+        iou = quad.empty() ? 0 : IoU(quad, gt);
     }
     
     if(gt.empty()) {
@@ -104,6 +102,10 @@ int main(int argc, char** argv) {
     
     std::string a1 = argv[1];
     if(a1 == "--dataset") {
+        if(argc < 3) {
+            std::cerr << "Error: --dataset needs a directory\n";
+            return 1;
+        }
         fs::path dir = argv[2], json = dir / "json";
         fs::path coordFile = dir / "../ground_truth/coordinates.txt";
         double sum = 0;

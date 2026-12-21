@@ -5,6 +5,7 @@
 
 void saveTxt(const fs::path& p, const std::vector<Point2f>& q) {
     std::ofstream f(p);
+    if(q.size() != 4) return;  // no detection: leave the file empty
     f << "(" << (int)q[0].x << "," << (int)q[0].y << "),("
       << (int)q[1].x << "," << (int)q[1].y << "),("
       << (int)q[2].x << "," << (int)q[2].y << "),("
@@ -64,10 +65,7 @@ std::vector<Point2f> readGtFromCoordinatesFile(const fs::path& coordFile, const 
     
     if(v.size() != 4) {
         std::cerr << "Warning: Expected 4 points for " << imageName << ", got " << v.size() << std::endl;
-        if(v.empty()) {
-            // Return default points to avoid crash
-            v = {Point2f(0,0), Point2f(100,0), Point2f(100,100), Point2f(0,100)};
-        }
+        return {};
     }
     
     orderCCW(v);
@@ -96,10 +94,7 @@ std::vector<Point2f> readGt(const fs::path& t) {
     
     if(v.size() != 4) {
         std::cerr << "Warning: Expected 4 points in ground truth, got " << v.size() << std::endl;
-        if(v.empty()) {
-            // Return default points to avoid crash
-            v = {Point2f(0,0), Point2f(100,0), Point2f(100,100), Point2f(0,100)};
-        }
+        return {};
     }
     
     orderCCW(v);

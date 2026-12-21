@@ -16,6 +16,7 @@ Makefile
 *.out
 DocumentScanner
 test_*
+!tests/test_document_scanner.cpp
 
 # Object files
 *.o

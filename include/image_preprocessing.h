@@ -11,9 +11,9 @@ using cv::Mat;
  */
 
 /**
- * Preprocesses image and returns median gradient value.
  * Applies CLAHE, Sobel operators, thresholding, and morphological operations.
+ * mag: closed binary edge map (0 or 255). eq: CLAHE-enhanced grey image.
  */
-double preprocessImage(const Mat &img, Mat &mag, Mat &eq);
+void preprocessImage(const Mat &img, Mat &mag, Mat &eq);
 
 #endif // IMAGE_PREPROCESSING_H_

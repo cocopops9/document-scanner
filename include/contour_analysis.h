@@ -13,9 +13,10 @@ using cv::Point2f;
  */
 
 /**
- * Calculates mean edge strength along quadrilateral edges.
+ * Calculates the fraction of the quadrilateral sides that lies on edge pixels.
+ * edges: CV_8U image, non-zero on edges (dilate it to tolerate small offsets).
  */
-double edgeMean(const std::vector<Point2f> &q, const Mat &eq);
+double edgeSupport(const std::vector<Point2f> &q, const Mat &edges);
 
 /**
  * Calculates fraction of quadrilateral perimeter touching image borders.
@@ -40,6 +41,6 @@ struct Cand
  * Evaluates a quadrilateral and adds it to candidate list if valid.
  */
 void evalQuad(std::vector<Point2f> q, std::vector<Cand> &list,
-              double Aimg, int W, int H, const Mat &eq, const Mat &gray, double medGrad);
+              double Aimg, int W, int H, const Mat &edges, const Mat &gray);
 
 #endif // CONTOUR_ANALYSIS_H_

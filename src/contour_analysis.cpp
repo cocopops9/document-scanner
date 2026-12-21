@@ -1,25 +1,24 @@
 // src/contour_analysis.cpp
 #include "contour_analysis.h"
 #include "geometry_utils.h"
+#include <algorithm>
 #include <cmath>
 
-double edgeMean(const std::vector<Point2f> &q, const Mat &eq)
+double edgeSupport(const std::vector<Point2f> &q, const Mat &edges)
 {
-    Mat sob;
-    cv::Sobel(eq, sob, CV_32F, 1, 1);
-    double s = 0;
-    int n = 0;
+    int onEdge = 0, n = 0;
 
     for (int i = 0; i < 4; i++)
     {
-        cv::LineIterator it(sob, q[i], q[(i + 1) & 3], 8);
+        cv::LineIterator it(edges, q[i], q[(i + 1) & 3], 8);
         for (int j = 0; j < it.count; ++j, ++it)
         {
-            s += static_cast<double>((*it)[0]); // Remove abs since uchar is always positive
+            if (**it)
+                ++onEdge;
             ++n;
         }
     }
-    return n ? s / n : 0;
+    return n ? static_cast<double>(onEdge) / n : 0;
 }
 
 double borderFrac(const std::vector<Point2f> &q, int W, int H)
@@ -58,7 +57,7 @@ double whiteness(const std::vector<Point2f> &q, const Mat &gray)
 }
 
 void evalQuad(std::vector<Point2f> q, std::vector<Cand> &list,
-              double Aimg, int W, int H, const Mat &eq, const Mat &gray, double medGrad)
+              double Aimg, int W, int H, const Mat &edges, const Mat &gray)
 {
     if (crossSelf(q))
         return;
@@ -77,10 +76,10 @@ void evalQuad(std::vector<Point2f> q, std::vector<Cand> &list,
                 std::min(cv::norm(q[0] - q[1]), cv::norm(q[1] - q[2]));
     double ARfit = 1 - std::min(std::abs(ar - 1.414) / 1.0, 1.0);
 
-    double gradFit = medGrad > 1 ? std::clamp(edgeMean(q, eq) / (edgeMean(q, eq) + medGrad), 0.0, 1.0) : 0.5;
+    double edgeFit = edgeSupport(q, edges);
     double wFit = whiteness(q, gray);
 
     // Optimized weights
-    double score = 0.329 * areaFit + 0.266 * wFit + 0.208 * gradFit + 0.197 * ARfit;
+    double score = 0.329 * areaFit + 0.266 * wFit + 0.208 * edgeFit + 0.197 * ARfit;
     list.push_back({q, score});
 }

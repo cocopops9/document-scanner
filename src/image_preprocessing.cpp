@@ -1,9 +1,7 @@
 // src/image_preprocessing.cpp
 #include "image_preprocessing.h"
-#include <vector>
-#include <algorithm>
 
-double preprocessImage(const Mat &img, Mat &mag, Mat &eq)
+void preprocessImage(const Mat &img, Mat &mag, Mat &eq)
 {
     // Convert to grayscale and apply CLAHE
     Mat gray;
@@ -22,19 +20,4 @@ double preprocessImage(const Mat &img, Mat &mag, Mat &eq)
     mag.convertTo(mag, CV_8U, 255.0 / (mx + 1e-3));
     cv::threshold(mag, mag, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU);
     cv::morphologyEx(mag, mag, cv::MORPH_CLOSE, Mat(), {-1, -1}, 4);
-
-    // Calculate median gradient
-    std::vector<uchar> v;
-    v.reserve(mag.total());
-    for (int r = 0; r < mag.rows; r++)
-    {
-        for (int c = 0; c < mag.cols; c++)
-        {
-            if (mag.at<uchar>(r, c))
-            {
-                v.push_back(mag.at<uchar>(r, c));
-            }
-        }
-    }
-    return v.empty() ? 0 : v[v.size() / 2];
 }

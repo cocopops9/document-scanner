@@ -15,7 +15,7 @@ std::vector<Point2f> detect(const Mat &img)
 
     // Preprocess image
     Mat mag, eq;
-    double medGrad = preprocessImage(img, mag, eq);
+    preprocessImage(img, mag, eq);
 
     // Find contours
     std::vector<std::vector<cv::Point>> C;
@@ -24,6 +24,10 @@ std::vector<Point2f> detect(const Mat &img)
     // Convert to grayscale for scoring functions
     Mat gray;
     cv::cvtColor(img, gray, cv::COLOR_BGR2GRAY);
+
+    // Edge map used for scoring: a side may be 1 px away from the edge it follows
+    Mat edgeMap;
+    cv::dilate(mag, edgeMap, Mat());
 
     std::vector<Cand> list;
 
@@ -36,7 +40,7 @@ std::vector<Point2f> detect(const Mat &img)
         {
             std::vector<Point2f> q(ap.begin(), ap.end());
             orderCCW(q);
-            evalQuad(q, list, Aimg, W, H, eq, gray, medGrad);
+            evalQuad(q, list, Aimg, W, H, edgeMap, gray);
         }
     }
 
@@ -48,11 +52,11 @@ std::vector<Point2f> detect(const Mat &img)
         rr.points(r);
         std::vector<Point2f> q(r, r + 4);
         orderCCW(q);
-        evalQuad(q, list, Aimg, W, H, eq, gray, medGrad);
+        evalQuad(q, list, Aimg, W, H, edgeMap, gray);
     }
 
 #ifdef HAVE_OPENCV_XIMGPROC
-    // 3. Line segment detection + RANSAC (optional)
+    // 3. Rectangle around the four longest line segments (optional)
     {
         Mat edges;
         cv::Canny(eq, edges, 50, 150);
@@ -81,7 +85,7 @@ std::vector<Point2f> detect(const Mat &img)
             rr.points(r);
             std::vector<Point2f> q(r, r + 4);
             orderCCW(q);
-            evalQuad(q, list, Aimg, W, H, eq, gray, medGrad);
+            evalQuad(q, list, Aimg, W, H, edgeMap, gray);
         }
     }
 #endif
@@ -99,6 +103,10 @@ std::vector<Point2f> detect(const Mat &img)
 
     if (best.empty())
     {
+        // Nothing to detect, for example in a uniform image
+        if (C.empty())
+            return {};
+
         // Minimum area rectangle of largest contour
         auto &big = *std::max_element(C.begin(), C.end(), [](auto &a, auto &b)
                                       { return fabs(cv::contourArea(a)) < fabs(cv::contourArea(b)); });
@@ -107,22 +115,6 @@ std::vector<Point2f> detect(const Mat &img)
         rr.points(r);
         best.assign(r, r + 4);
         orderCCW(best);
-    }
-
-    // Refine ±2 px if border safe
-    if (borderFrac(best, W, H) < 0.2)
-    {
-        for (int i = 0; i < 4; i++)
-        {
-            auto d = best[(i + 1) & 3] - best[i];
-            double L = cv::norm(d);
-            if (L > 0)
-            {
-                cv::Point2f n(d.y / L, -d.x / L);
-                best[i] -= 2 * n;
-                best[(i + 1) & 3] += 2 * n;
-            }
-        }
     }
 
     for (auto &p : best)

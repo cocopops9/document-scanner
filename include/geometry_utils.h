@@ -5,7 +5,6 @@
 #include <opencv2/opencv.hpp>
 #include <vector>
 
-namespace fs = std::filesystem;
 using cv::Mat;
 using cv::Point;
 using cv::Point2f;
@@ -15,7 +14,8 @@ using cv::Point2f;
  */
 
 /**
- * Orders four points in counter-clockwise order starting from top-left.
+ * Sorts four points by angle around their centre, starting from the top-most
+ * one. The order is clockwise on screen, because the y axis points down.
  */
 void orderCCW(std::vector<Point2f> &q);
 

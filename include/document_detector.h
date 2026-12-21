@@ -10,7 +10,8 @@ using cv::Point2f;
 
 /**
  * Main document detection function.
- * Detects document corners in the input image.
+ * Returns the four document corners in the input image (clockwise from the
+ * top-most one), or an empty vector if the image contains no contour.
  */
 std::vector<Point2f> detect(const Mat &img);
 

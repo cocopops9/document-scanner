@@ -1,6 +1,8 @@
 // src/geometry_utils.cpp
 #include "geometry_utils.h"
 #include <algorithm>
+#include <cmath>
+#include <iostream>
 
 void orderCCW(std::vector<Point2f> &q)
 {
