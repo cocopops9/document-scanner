@@ -8,7 +8,9 @@
 
 For a detected region $A$ and a ground-truth region $B$:
 
-$$\text{IoU}(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert} = \frac{\lvert A \cap B \rvert}{\lvert A \rvert + \lvert B \rvert - \lvert A \cap B \rvert} \in [0, 1].$$
+```math
+\text{IoU}(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert} = \frac{\lvert A \cap B \rvert}{\lvert A \rvert + \lvert B \rvert - \lvert A \cap B \rvert} \in [0, 1].
+```
 
 It is 1 for a perfect match and 0 for disjoint regions; it is symmetric and invariant to scaling both regions together, so it does not depend on the working resolution. Its limitation is that it is a single area ratio: it does not say which corner is wrong, and the same value can come from a uniform small error on every side or from a large error on one side (the latter is the case of `img_1`, where the loss is a wedge along the left side).
 
@@ -25,7 +27,7 @@ It is 1 for a perfect match and 0 for disjoint regions; it is symmetric and inva
 * `cv::intersectConvexConvex` computes the intersection polygon of two convex polygons in linear time (the algorithm of O'Rourke, Chien, Olson and Naddor, 1982). Its result is exact only for convex input; detections are always convex here (rectangles, or Douglas-Peucker quadrilaterals that passed `isContourConvex`), and ground-truth sheets are convex in practice.
 * Corners are converted to integer `cv::Point` first, so IoU is computed on pixel-rounded quadrilaterals.
 
-On `img_1`: $\lvert A \rvert = 120\,481$, $\lvert B \rvert = 108\,382$, $\lvert A \cap B \rvert = 108\,353$, hence IoU = 0.899. Drag the corners in [lab 6](playground/labs.html#iou) to build intuition for how fast IoU drops.
+On `img_1`: $`\lvert A \rvert = 120\,481`$, $`\lvert B \rvert = 108\,382`$, $`\lvert A \cap B \rvert = 108\,353`$, hence IoU = 0.899. Drag the corners in [lab 6](playground/labs.html#iou) to build intuition for how fast IoU drops.
 
 ## 6.2 Where the ground truth comes from
 
@@ -42,7 +44,7 @@ The four points may be in any order: `readGtFromCoordinatesFile()` applies `orde
 **Single-image mode** (`DocumentScanner IMAGE [GT]`). Two sources are tried, in this order:
 
 1. `../data/ground_truth/coordinates.txt`, **relative to the current directory**. If this file exists, it is used and the `GT` argument is ignored. The line is looked up by the image's file name without extension.
-2. Otherwise, the `GT` file, in the format `(x1,y1),(x2,y2),(x3,y3),(x4,y4)` expressed in a **450 x 600 reference frame**; points are mapped with $x\,(W-1)/449$ and $y\,(H-1)/599$ (see the frames figure in [chapter 01](01-overview.md#14-coordinate-frames)).
+2. Otherwise, the `GT` file, in the format `(x1,y1),(x2,y2),(x3,y3),(x4,y4)` expressed in a **450 x 600 reference frame**; points are mapped with $`x\,(W-1)/449`$ and $`y\,(H-1)/599`$ (see the frames figure in [chapter 01](01-overview.md#14-coordinate-frames)).
 
 If an image has no line in `coordinates.txt`, the reader prints a warning and returns the placeholder square (0,0), (100,0), (100,100), (0,100), and IoU is computed against it. Run the program from a directory where `../data/ground_truth/coordinates.txt` does not resolve, or name your images `img_<k>`, to avoid a meaningless IoU.
 

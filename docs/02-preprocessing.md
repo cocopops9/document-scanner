@@ -33,7 +33,9 @@ Before preprocessing, `exec()` shrinks the photo so that its longer side is 600 
 
 `COLOR_BGR2GRAY` computes the luma of ITU-R BT.601:
 
-$$Y = 0.299\,R + 0.587\,G + 0.114\,B$$
+```math
+Y = 0.299\,R + 0.587\,G + 0.114\,B
+```
 
 The detector never uses colour again. A consequence is that a white sheet on a surface of a different hue but similar luminance is hard to separate.
 
@@ -47,10 +49,18 @@ The detector never uses colour again. A consequence is that a white sheet on a s
 
 1. Pad the image by reflection until its size is a multiple of the grid (here 9 x 9): 450 x 600 becomes 450 x 603 and each tile is 50 x 67 px, so $N_t = 3350$ pixels per tile.
 2. For each tile, compute the histogram $h(k)$ and the clip limit
-   $$\beta = \max\left(\left\lfloor \frac{c\,N_t}{256} \right\rfloor, 1\right) = \left\lfloor \frac{3.875 \cdot 3350}{256} \right\rfloor = 50 .$$
+
+   ```math
+   \beta = \max\left(\left\lfloor \frac{c\,N_t}{256} \right\rfloor, 1\right) = \left\lfloor \frac{3.875 \cdot 3350}{256} \right\rfloor = 50 .
+   ```
+
 3. Clip every bin at $\beta$, sum the excess $E = \sum_k \max(h(k) - \beta, 0)$, add $\lfloor E/256 \rfloor$ to every bin and spread the remaining $E \bmod 256$ counts one per bin at regular steps.
 4. The tile's look-up table is the scaled cumulative sum of the clipped histogram $h'$:
-   $$T(k) = \operatorname{round}\left(\frac{255}{N_t} \sum_{j \le k} h'(j)\right).$$
+
+   ```math
+   T(k) = \mathrm{round}\left(\frac{255}{N_t} \sum_{j \le k} h'(j)\right).
+   ```
+
    Since $h'(k) \le \beta + \lceil E/256 \rceil$, the slope of $T$ is bounded: this is the "contrast limit".
 5. Each output pixel blends the tables of its four nearest tile centres bilinearly, so no tile borders appear.
 
@@ -64,13 +74,17 @@ The figure shows tile (6, 1), which contains the left border of the sheet: two p
 
 The Sobel operator estimates the image derivatives with two 3 x 3 kernels that combine a central difference with a [1, 2, 1] smoothing in the perpendicular direction:
 
-$$K_x = \begin{pmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{pmatrix}, \qquad K_y = K_x^{\mathsf T}, \qquad G_x = K_x * I,\; G_y = K_y * I .$$
+```math
+K_x = \begin{pmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{pmatrix}, \qquad K_y = K_x^{\mathsf T}, \qquad G_x = K_x * I,\; G_y = K_y * I .
+```
 
 The gradient magnitude is $\lvert G \rvert = \sqrt{G_x^2 + G_y^2}$, computed in 32-bit float. It is large where the intensity changes quickly, regardless of direction. Outside the image, OpenCV reads mirrored pixels (`BORDER_REFLECT_101`).
 
 The magnitude is then rescaled to 8 bits by the global maximum:
 
-$$g = \operatorname{round}\left(\lvert G \rvert \cdot \frac{255}{\max \lvert G \rvert + 10^{-3}}\right).$$
+```math
+g = \mathrm{round}\left(\lvert G \rvert \cdot \frac{255}{\max \lvert G \rvert + 10^{-3}}\right).
+```
 
 On `img_1`, $\max \lvert G \rvert = 729.6$. The figure computes each value by hand from the real pixels and the script asserts that $G_x$, $G_y$ and $g$ equal OpenCV's results. In the playground, hover over stage 4 to do the same for any pixel.
 
@@ -80,9 +94,13 @@ On `img_1`, $\max \lvert G \rvert = 729.6$. The figure computes each value by ha
 
 Otsu's method (Otsu, 1979) chooses the threshold that separates a histogram into two classes with maximal **between-class variance**. With $p_k$ the fraction of pixels with value $k$:
 
-$$\omega_0(t) = \sum_{k \le t} p_k, \qquad \mu(t) = \sum_{k \le t} k\,p_k, \qquad \mu_T = \mu(255),$$
+```math
+\omega_0(t) = \sum_{k \le t} p_k, \qquad \mu(t) = \sum_{k \le t} k\,p_k, \qquad \mu_T = \mu(255),
+```
 
-$$\sigma_B^2(t) = \frac{\left(\mu_T\,\omega_0(t) - \mu(t)\right)^2}{\omega_0(t)\,\left(1 - \omega_0(t)\right)} = \omega_0\,\omega_1\,(\mu_0 - \mu_1)^2, \qquad t^\ast = \arg\max_t \sigma_B^2(t).$$
+```math
+\sigma_B^2(t) = \frac{\left(\mu_T\,\omega_0(t) - \mu(t)\right)^2}{\omega_0(t)\,\left(1 - \omega_0(t)\right)} = \omega_0\,\omega_1\,(\mu_0 - \mu_1)^2, \qquad t^\ast = \arg\max_t \sigma_B^2(t).
+```
 
 Maximising $\sigma_B^2$ is equivalent to minimising the within-class variance, because their sum is the constant total variance. With `THRESH_BINARY`, pixels with $g > t^\ast$ become 255.
 

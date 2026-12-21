@@ -32,7 +32,11 @@ The Ramer-Douglas-Peucker algorithm (Ramer, 1972; Douglas and Peucker, 1973) rep
 
 1. connect the first and last point of the chain with a chord;
 2. find the intermediate point $p$ farthest from the chord, at distance
-   $$d = \frac{\lvert (B - A) \times (p - A) \rvert}{\lVert B - A \rVert};$$
+
+   ```math
+   d = \frac{\lvert (B - A) \times (p - A) \rvert}{\lVert B - A \rVert};
+   ```
+
 3. if $d > \varepsilon$, keep $p$ and recurse on both halves; otherwise replace the whole chain by the chord.
 
 For a **closed** contour there is no natural first point. OpenCV first looks for two approximately farthest-apart points (it repeats "take the point farthest from the current one" a few times), splits the contour there and simplifies both halves.
@@ -54,7 +58,9 @@ A result becomes a candidate only if it has **exactly four vertices** and `cv::i
 
 Every contour, whatever its shape, also yields the rotated rectangle of minimum area that encloses it. `cv::minAreaRect` computes the convex hull of the points and then applies the **rotating calipers** technique (Toussaint, 1983). It relies on a theorem of Freeman and Shapira (1975): the minimum-area enclosing rectangle of a convex polygon has one side collinear with an edge of the polygon. It is therefore enough to try one rectangle per hull edge, each obtained by projecting the hull on the edge direction and on its normal:
 
-$$\text{area}(e) = \left(\max_i u_e \cdot p_i - \min_i u_e \cdot p_i\right)\left(\max_i v_e \cdot p_i - \min_i v_e \cdot p_i\right),$$
+```math
+\text{area}(e) = \left(\max_i u_e \cdot p_i - \min_i u_e \cdot p_i\right)\left(\max_i v_e \cdot p_i - \min_i v_e \cdot p_i\right),
+```
 
 where $u_e$ is the unit vector along edge $e$ and $v_e$ its normal. Rotating calipers visit the edges in order and update the four extreme points incrementally, which gives $O(h)$ time for a hull of $h$ vertices.
 
@@ -96,7 +102,7 @@ Three remarks, verified on the code and on the installed headers:
 Candidates come out of the generators in arbitrary order. `orderCCW()` makes the order canonical:
 
 1. compute the vertex centroid $c$;
-2. sort the vertices by the angle $\operatorname{atan2}(y - c_y,\, x - c_x)$, ascending;
+2. sort the vertices by the angle $`\mathrm{atan2}(y - c_y,\, x - c_x)`$, ascending;
 3. rotate the sequence so that the top-most vertex (smallest $y$, ties broken by smallest $x$) is first.
 
 Two properties are worth knowing precisely:

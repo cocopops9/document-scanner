@@ -132,7 +132,9 @@ Details: [chapter 03](docs/03-candidates.md)
 
 Candidates that are too small (under 2.9 % of the image) or that lie mostly on the image border are rejected. The others receive a score that says how much they look like a sheet of paper:
 
-$$S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}$$
+```math
+S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}
+```
 
 | Term | Question | Best value |
 |---|---|---|

@@ -1141,7 +1141,7 @@ def fig_refine(d, out):
         svg.add(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + ux:.1f}" y2="{y + uy:.1f}" stroke="{GREEN}" stroke-width="2" stroke-dasharray="4 3"/>')
         svg.add(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + dx:.1f}" y2="{y + dy:.1f}" stroke="{RED}" stroke-width="2.5"/>')
         svg.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{TEXT}"/>')
-        svg.text(x + (14 if x > P(c)[0] else -14), y + (22 if y > P(c)[1] else -12), f"q{i}: ({delta[i][0]:+.2f}, {delta[i][1]:+.2f})",
+        svg.text(x + (-8 if x > P(c)[0] else 8), y + (42 if y > P(c)[1] else -36), f"q{i}: ({delta[i][0]:+.2f}, {delta[i][1]:+.2f})",
                  size=11, mono=True, anchor="start" if x > P(c)[0] else "end", fill=TEXT)
     tx = 470
     lines = [

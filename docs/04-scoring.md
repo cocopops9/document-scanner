@@ -24,7 +24,7 @@ Every quadrilateral proposed in chapter 03 goes through `evalQuad()`. It first a
 | Gate | Rejects when | Purpose |
 |---|---|---|
 | self-intersection | `crossSelf(q)`: edges $q_0q_1$ and $q_2q_3$ cross | a bow-tie is not a sheet (cannot happen after `orderCCW()`, see 3.5) |
-| minimum area | $A < 0.029\,A_\text{img}$ | text blobs, noise, small objects |
+| minimum area | $`A < 0.029\,A_\text{img}`$ | text blobs, noise, small objects |
 | image border | $\text{borderFrac}(q) > 0.476$ | the image frame itself, or regions cut by the frame |
 
 `borderFrac()` is the fraction of the perimeter that lies on the image border: an edge counts when both of its endpoints are within 2 px of the same side of the image ($x < 2$, $x > W - 3$, $y < 2$ or $y > H - 3$).
@@ -38,23 +38,43 @@ On `img_1`, 5 of the 14 candidates are rejected, all by the area gate.
 With $r = A / A_\text{img}$ the fraction of the image covered by the candidate:
 
 **Area prior.**
-$$\text{areaFit} = 1 - \frac{\lvert r - 0.458 \rvert}{0.458}$$
+
+```math
+\text{areaFit} = 1 - \frac{\lvert r - 0.458 \rvert}{0.458}
+```
+
 It is 1 when the candidate covers 45.8 % of the image, falls linearly to 0 at $r = 0$ and $r = 0.916$, and becomes negative above (down to $-0.183$ at $r = 1$). It encodes the assumption that the sheet fills roughly half of the photo.
 
 **Aspect-ratio prior.**
-$$ar = \frac{\max(\lvert q_0q_1 \rvert, \lvert q_1q_2 \rvert)}{\min(\lvert q_0q_1 \rvert, \lvert q_1q_2 \rvert)}, \qquad \text{ARfit} = 1 - \min\left(\lvert ar - 1.414 \rvert, 1\right)$$
+
+```math
+ar = \frac{\max(\lvert q_0q_1 \rvert, \lvert q_1q_2 \rvert)}{\min(\lvert q_0q_1 \rvert, \lvert q_1q_2 \rvert)}, \qquad \text{ARfit} = 1 - \min\left(\lvert ar - 1.414 \rvert, 1\right)
+```
+
 1.414 is $\sqrt 2$, the side ratio of ISO 216 paper (A4, A3, ...). Only two adjacent sides are measured, and perspective changes the apparent ratio, so the prior is approximate.
 
 **Contrast ("whiteness").** With $m_\text{in}$ and $m_\text{out}$ the mean grey levels inside and outside the quadrilateral (computed with `cv::fillConvexPoly` masks):
-$$w = \frac{m_\text{in}}{m_\text{out}}, \quad w \leftarrow \max(w, 1/w), \qquad \text{wFit} = \operatorname{clamp}\left(\frac{w - 1}{0.5}, 0, 1\right)$$
+
+```math
+w = \frac{m_\text{in}}{m_\text{out}}, \quad w \leftarrow \max(w, 1/w), \qquad \text{wFit} = \mathrm{clamp}\left(\frac{w - 1}{0.5}, 0, 1\right)
+```
+
 Because $w$ is inverted when it is below 1, the term rewards contrast in either direction: a dark sheet on a light table scores as well as a white sheet on a dark one. It saturates at a ratio of 1.5, which a white sheet on a dark desk exceeds easily: on `img_1` every scored candidate has wFit = 1.
 
 **Edge strength.**
-$$\text{gradFit} = \frac{e}{e + \text{medGrad}}, \qquad e = \text{edgeMean}(q)$$
+
+```math
+\text{gradFit} = \frac{e}{e + \text{medGrad}}, \qquad e = \text{edgeMean}(q)
+```
+
 The intent is to reward quadrilaterals whose sides lie on strong edges. In the current code, however, $e = 0$ for every 8-bit image (the function reads the first byte of a 32-bit float, which is always zero for the small integers a Sobel filter produces), and `medGrad` is 255. The term is therefore identically 0, and 20.8 % of the weight never contributes. The proof and the measurements are in [chapter 08](08-implementation-notes.md#1-the-edge-term-is-always-zero).
 
 **Score.**
-$$S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}$$
+
+```math
+S = 0.329\,\text{areaFit} + 0.266\,\text{wFit} + 0.208\,\text{gradFit} + 0.197\,\text{ARfit}
+```
+
 The weights sum to 1. With gradFit fixed at 0, the largest reachable score is $0.329 + 0.266 + 0.197 = 0.792$.
 
 ## 4.3 Two real leaderboards

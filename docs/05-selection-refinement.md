@@ -44,7 +44,9 @@ If no candidate passes the gates, or the best score is below 0.3, the result is 
 
 For a quadrilateral ordered clockwise on screen (chapter 03), $n = (d_y, -d_x)/L$ is the **outward** unit normal of edge $i$. An outward offset of the edge would move both endpoints by $+2n$. The code instead moves the start point by $-2n$ and the end point by $+2n$: each edge turns about its midpoint. Summed over the four edges, vertex $q_i$ moves by approximately
 
-$$\Delta q_i \approx 2\,(n_{i-1} - n_i),$$
+```math
+\Delta q_i \approx 2\,(n_{i-1} - n_i),
+```
 
 which, for a near-rectangle, is a vector of length $2\sqrt 2 \approx 2.83$ px tangent to a circle around the centre. The net effect is a small **rotation**, not a dilation.
 
