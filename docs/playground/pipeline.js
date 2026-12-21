@@ -10,8 +10,8 @@
 // Differences from the C++ build, all of them visible in the UI:
 //   * the optional FastLineDetector candidate (ximgproc) is not available in
 //     OpenCV.js, so that candidate source is skipped;
-//   * "what-if" switches can change the behaviour on purpose; they are off by
-//     default and are never part of the repository's algorithm.
+//   * "what-if" switches bring back two defects of the original program, which
+//     are fixed now (docs/08-implementation-notes.md); they are off by default.
 
 (function (root) {
   'use strict';
@@ -29,16 +29,14 @@
     wNorm: 0.5,
     wArea: 0.329,
     wWhite: 0.266,
-    wGrad: 0.208,
+    wEdge: 0.208,
     wAR: 0.197,
     minScore: 0.3,       // document_detector.cpp: accept threshold
-    refineBorder: 0.2,
-    refinePx: 2,
   };
 
   const WHAT_IF = {
-    edgeMeanFloat: false,   // read the Sobel value as float instead of its first byte
-    refineOutward: false,   // move both endpoints of each edge outward
+    originalEdgeTerm: false,     // edge term always 0, as before the fix
+    originalRefinement: false,   // +-2 px step of the original program
   };
 
   // ---------------------------------------------------------------- helpers
@@ -218,27 +216,21 @@
   }
 
   function makeScorer(cv, ctx, P, whatIf) {
-    const { W, H, eq, gray, medGrad } = ctx;
+    const { W, H, gray, edgeMap } = ctx;
     const Aimg = W * H;
-    // cv::Sobel(eq, sob, CV_32F, 1, 1) is recomputed on every call in C++;
-    // the result is identical, so it is computed once here.
-    const sob = new cv.Mat();
-    cv.Sobel(eq, sob, cv.CV_32F, 1, 1);
-    const sobBytes = sob.data;       // what (*it)[0] reads in C++
-    const sobFloat = sob.data32F;
-    ctx.mats.push(sob);
+    const onEdge = edgeMap.data;
 
-    function edgeMean(q) {
-      let s = 0, n = 0;
+    // contour_analysis.cpp: edgeSupport, the share of side pixels on the edge map
+    function edgeSupport(q) {
+      let on = 0, n = 0;
       for (let i = 0; i < 4; i++) {
         const px = linePixels(W, H, q[i], q[(i + 1) & 3]);
         for (let k = 0; k < px.length; k += 2) {
-          const idx = px[k + 1] * W + px[k];
-          s += whatIf.edgeMeanFloat ? Math.abs(sobFloat[idx]) : sobBytes[idx * 4];
+          if (onEdge[px[k + 1] * W + px[k]]) on++;
           n++;
         }
       }
-      return n ? s / n : 0;
+      return n ? on / n : 0;
     }
 
     function borderFrac(q) {
@@ -268,7 +260,7 @@
     }
 
     function evalQuad(source, q) {
-      const rec = { source, quad: q, status: 'scored', area: 0, areaFit: 0, wFit: 0, gradFit: 0, arFit: 0, score: 0 };
+      const rec = { source, quad: q, status: 'scored', area: 0, areaFit: 0, wFit: 0, edgeFit: 0, arFit: 0, score: 0 };
       if (crossSelf(q)) { rec.status = 'self-intersecting'; return rec; }
       rec.area = polyArea(q);
       if (rec.area < P.minArea * Aimg) { rec.status = `area < ${(100 * P.minArea).toFixed(1)}%`; return rec; }
@@ -278,16 +270,15 @@
       const l01 = norm(q[0], q[1]), l12 = norm(q[1], q[2]);
       rec.ar = Math.max(l01, l12) / Math.min(l01, l12);
       rec.arFit = 1 - Math.min(Math.abs(rec.ar - P.arTarget) / 1.0, 1.0);
-      rec.edge = edgeMean(q);
-      rec.gradFit = medGrad > 1 ? clamp(rec.edge / (rec.edge + medGrad), 0, 1) : 0.5;
+      rec.edgeFit = whatIf.originalEdgeTerm ? 0 : edgeSupport(q);
       const wh = whiteness(q);
       rec.wFit = wh.wFit;
       rec.whiteRatio = wh.ratio;
-      rec.score = P.wArea * rec.areaFit + P.wWhite * rec.wFit + P.wGrad * rec.gradFit + P.wAR * rec.arFit;
+      rec.score = P.wArea * rec.areaFit + P.wWhite * rec.wFit + P.wEdge * rec.edgeFit + P.wAR * rec.arFit;
       return rec;
     }
 
-    return { evalQuad, borderFrac, edgeMean };
+    return { evalQuad, borderFrac };
   }
 
   // ----------------------------------------------------------- the pipeline
@@ -329,16 +320,6 @@
     cv.morphologyEx(otsu, closed, cv.MORPH_CLOSE, kernel, new cv.Point(-1, -1), P.closeIter,
                     cv.BORDER_CONSTANT, cv.morphologyDefaultBorderValue());
     kernel.delete();
-    // "median gradient": element n/2 of the non-zero pixels in raster order (no sort in C++)
-    const cd = closed.data;
-    let nz = 0;
-    for (let i = 0; i < cd.length; i++) if (cd[i]) nz++;
-    let medGrad = 0;
-    if (nz) {
-      let k = -1, target = Math.floor(nz / 2);
-      for (let i = 0; i < cd.length; i++) if (cd[i] && ++k === target) { medGrad = cd[i]; break; }
-    }
-
     // document_detector.cpp: detect
     const contoursVec = new cv.MatVector(), hier = new cv.Mat();
     cv.findContours(closed, contoursVec, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
@@ -352,8 +333,13 @@
       c.delete();
     }
 
-    const ctx = { W, H, eq, gray, medGrad, mats };
-    const scorer = makeScorer(cv, ctx, P, whatIf);
+    // edge map of the score: a side may be 1 px away from the edge it follows
+    const edgeMap = keep(new cv.Mat());
+    const dilateKernel = cv.Mat.ones(3, 3, cv.CV_8U);
+    cv.dilate(closed, edgeMap, dilateKernel);
+    dilateKernel.delete();
+
+    const scorer = makeScorer(cv, { W, H, gray, edgeMap }, P, whatIf);
     const cands = [];
 
     // 1. polygon approximation with 4 vertices
@@ -390,7 +376,7 @@
     if (top && top.score >= P.minScore) { best = top.quad.slice(); chosen = top.source; }
     if (!best) {
       if (!contours.length) {
-        return finish({ error: 'no contours: the C++ code would dereference an empty vector here' });
+        return finish({ final: [], chosen: 'no document', fallback: false });   // detect() returns {}
       }
       let bi = 0, ba = -1;
       contours.forEach((pts, i) => {
@@ -404,38 +390,31 @@
       fallback = true;
     }
 
-    // refine +-2 px if border safe (literal port, including the in-place update)
-    const beforeRefine = best.map(p => ({ x: p.x, y: p.y }));
-    const bf = scorer.borderFrac(best);
-    const refined = bf < P.refineBorder;
-    if (refined) {
+    // what-if only: the +-2 px step of the original program, which turned the result
+    const beforeRotation = whatIf.originalRefinement ? best.slice() : null;
+    if (beforeRotation && scorer.borderFrac(best) < 0.2) {
       for (let i = 0; i < 4; i++) {
         const j = (i + 1) & 3;
         const dx = f32(best[j].x - best[i].x), dy = f32(best[j].y - best[i].y);
         const L = Math.hypot(dx, dy);
         if (L > 0) {
           const nx = f32(dy / L), ny = f32(-dx / L);
-          const s = P.refinePx;
-          if (whatIf.refineOutward) {
-            best[i] = { x: f32(best[i].x + s * nx), y: f32(best[i].y + s * ny) };
-          } else {
-            best[i] = { x: f32(best[i].x - s * nx), y: f32(best[i].y - s * ny) };
-          }
-          best[j] = { x: f32(best[j].x + s * nx), y: f32(best[j].y + s * ny) };
+          best[i] = { x: f32(best[i].x - 2 * nx), y: f32(best[i].y - 2 * ny) };
+          best[j] = { x: f32(best[j].x + 2 * nx), y: f32(best[j].y + 2 * ny) };
         }
       }
     }
     const final = best.map(p => clipPt(p, W, H));
 
-    return finish({ final, beforeRefine, chosen, fallback, refined, borderFracBest: bf });
+    return finish({ final, beforeRotation, chosen, fallback });
 
     function finish(extra) {
       const t1 = (typeof performance !== 'undefined' ? performance : Date).now();
       contoursVec.delete();
       return Object.assign({
-        params: P, whatIf, scale: sc, W, H, otsuThreshold: otsuT, medGrad, maxGrad: mx,
+        params: P, whatIf, scale: sc, W, H, otsuThreshold: otsuT, maxGrad: mx,
         contours, approxVertexCounts: approxInfo, candidates: cands, ms: t1 - t0,
-        mats: { input: img, gray, clahe: eq, gradient: grad8, otsu, closed },
+        mats: { input: img, gray, clahe: eq, gradient: grad8, otsu, closed, edgeMap },
         dispose() { for (const m of mats) if (!m.isDeleted()) m.delete(); },
       }, extra);
     }

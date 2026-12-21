@@ -99,9 +99,9 @@
     <section class="panel">
       <h2>3 · What-if switches</h2>
       <div class="body">
-        <p class="small muted" style="margin-top:0">Off by default. They change the algorithm on purpose, to show the effect of two implementation details discussed in <a href="https://github.com/cocopops9/document-scanner/blob/main/docs/08-implementation-notes.md">the implementation notes</a>.</p>
-        <label class="switch"><input type="checkbox" id="wf-edge"><span><b>edgeMean reads the float value</b><br><span class="muted">The C++ code reads the first byte of each CV_32F Sobel value, which is always 0 for 8-bit input.</span></span></label>
-        <label class="switch"><input type="checkbox" id="wf-refine"><span><b>Outward refinement</b><br><span class="muted">Move both endpoints of each edge outward by 2 px instead of in opposite directions.</span></span></label>
+        <p class="small muted" style="margin-top:0">Off by default. They bring back two defects of the original program, now fixed, to show what they did to the result. Details are in <a href="https://github.com/cocopops9/document-scanner/blob/main/docs/08-implementation-notes.md">the implementation notes</a>.</p>
+        <label class="switch"><input type="checkbox" id="wf-edge"><span><b>Original edge term (always 0)</b><br><span class="muted">The first version read one byte of each CV_32F gradient value, so this term never contributed to the score.</span></span></label>
+        <label class="switch"><input type="checkbox" id="wf-refine"><span><b>Original ±2 px refinement</b><br><span class="muted">It moved the two endpoints of each side in opposite directions, which turned the result instead of growing it.</span></span></label>
       </div>
     </section>
   </aside>
@@ -139,13 +139,13 @@
       <div class="legend">
         <span><i style="background:var(--blue)"></i>0.329 · areaFit</span>
         <span><i style="background:var(--accent)"></i>0.266 · wFit</span>
-        <span><i style="background:var(--purple)"></i>0.208 · gradFit</span>
+        <span><i style="background:var(--purple)"></i>0.208 · edgeFit</span>
         <span><i style="background:var(--yellow)"></i>0.197 · ARfit</span>
         <span>hover a row to highlight the candidate</span>
       </div>
       <div class="tablewrap">
         <table class="grid" id="table">
-          <thead><tr><th>#</th><th>source</th><th>status</th><th>A / A_img</th><th>areaFit</th><th>wFit</th><th>gradFit</th><th>ARfit</th><th>score S</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>source</th><th>status</th><th>A / A_img</th><th>areaFit</th><th>wFit</th><th>edgeFit</th><th>ARfit</th><th>score S</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

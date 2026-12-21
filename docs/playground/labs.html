@@ -45,7 +45,7 @@
     <a href="#dp">2 Douglas–Peucker</a>
     <a href="#calipers">3 Minimum-area rectangle</a>
     <a href="#order">4 Vertex order and gates</a>
-    <a href="#refine">5 Refinement step</a>
+    <a href="#support">5 Edge support</a>
     <a href="#iou">6 Intersection over Union</a>
   </nav>
 
@@ -101,32 +101,33 @@
       <canvas id="ord-c" width="900" height="600"></canvas>
       <div class="side">
         <div class="readout" id="ord-r"></div>
-        <p class="muted">wFit needs the photo and is not computed here; gradFit is 0 for every 8-bit image (see the implementation notes), so it is shown as 0.</p>
+        <p class="muted">wFit needs the photo and edgeFit needs the edge map, so neither is computed here. Lab 5 shows edgeFit.</p>
       </div>
     </div>
   </section>
 
-  <section class="panel lab" id="refine">
-    <h2>5 · The refinement step</h2>
-    <div class="sub">The literal update of detect(): for each edge i, q_i −= 2n and q_i+1 += 2n. Drag the corners; vectors are magnified.</div>
+  <section class="panel lab" id="support">
+    <h2>5 · Edge support (edgeFit)</h2>
+    <div class="sub">Drag the corners over the real closed edge map of img_1. Green side pixels lie on an edge, red ones do not; edgeFit is the green share.</div>
     <div class="inner">
-      <canvas id="ref-c" width="900" height="600"></canvas>
+      <canvas id="sup-c" width="900" height="600"></canvas>
       <div class="side">
-        <div class="param"><label for="ref-k">magnification</label><output id="ref-ko"></output><input type="range" id="ref-k" min="1" max="40" step="1" value="20"></div>
-        <div class="readout" id="ref-r"></div>
-        <p class="muted">Red: the actual displacement. Green, dashed: an outward 2 px offset of every edge, for comparison. The actual update turns the quadrilateral; it does not enlarge it.</p>
+        <div class="param"><label for="sup-t">tolerance (px)</label><output id="sup-to"></output><input type="range" id="sup-t" min="0" max="5" step="1" value="1"></div>
+        <div class="readout" id="sup-r"></div>
+        <div class="row"><button class="btn" id="sup-sheet">Selected quadrilateral</button><button class="btn" id="sup-rect">Its enclosing rectangle</button></div>
+        <p class="muted">The tolerance is the number of 3x3 dilations of the edge map; detect() uses one. A larger value forgives more misalignment, so wrong outlines score higher too.</p>
       </div>
     </div>
   </section>
 
   <section class="panel lab" id="iou">
     <h2>6 · Intersection over Union</h2>
-    <div class="sub">Starts from the real detection (orange) and ground truth (green) of img_1. Drag any corner.</div>
+    <div class="sub">Starts from a losing candidate of img_1, the enclosing rectangle (orange), and the ground truth (green). Drag any corner.</div>
     <div class="inner">
       <canvas id="iou-c" width="900" height="600"></canvas>
       <div class="side">
         <div class="readout" id="iou-r"></div>
-        <div class="row"><button class="btn" id="iou-reset">Back to img_1</button></div>
+        <div class="row"><button class="btn" id="iou-reset">Enclosing rectangle</button><button class="btn" id="iou-final">Selected quadrilateral</button></div>
         <p class="muted">Like the C++ code, corners are rounded to integers before the areas are computed.</p>
       </div>
     </div>
@@ -206,7 +207,8 @@ function rectsOnHull(hull) {
   return out;
 }
 
-let DATA = null;
+let DATA = null;    // labs-data.json
+let EDGES = null;   // closed edge map of img_1, one byte per pixel
 
 // ------------------------------------------------------------ 1 Otsu
 function otsuLab() {
@@ -478,66 +480,77 @@ function orderLab() {
       `<br><br>A / A_img = ${(A / Aimg).toFixed(3)} -> areaFit = <b>${areaFit.toFixed(3)}</b>` +
       `<br>ar = max(|q0q1|, |q1q2|) / min = ${ar.toFixed(3)} -> ARfit = <b>${arFit.toFixed(3)}</b>` +
       `<br>borderFrac = ${bf.toFixed(3)}` +
-      `<br><br>S without wFit = 0.329 areaFit + 0.197 ARfit = <b>${partial.toFixed(3)}</b>` +
-      `<br>S with wFit = 1: <b>${(partial + 0.266).toFixed(3)}</b>` + (pass ? '' : '<br><span class="bad">rejected before scoring</span>');
+      `<br><br>0.329 areaFit + 0.197 ARfit = <b>${partial.toFixed(3)}</b>` +
+      `<br>S if wFit = edgeFit = 1: <b>${(partial + 0.266 + 0.208).toFixed(3)}</b>` + (pass ? '' : '<br><span class="bad">rejected before scoring</span>');
   }
   draggable(c, () => pts, draw);
   draw();
 }
 
-// ------------------------------------------------------------ 5 refinement
-function refineLab() {
-  const c = $('ref-c'), ctx = c.getContext('2d');
-  let pts = [{ x: 330, y: 80 }, { x: 640, y: 120 }, { x: 600, y: 540 }, { x: 260, y: 500 }];
-  function refine(q, outward) {
-    const b = q.map((p) => ({ x: p.x, y: p.y }));
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) & 3;
-      const dx = b[j].x - b[i].x, dy = b[j].y - b[i].y, L = Math.hypot(dx, dy);
-      if (!L) continue;
-      const n = { x: dy / L, y: -dx / L };
-      if (outward) { b[i].x += 2 * n.x; b[i].y += 2 * n.y; } else { b[i].x -= 2 * n.x; b[i].y -= 2 * n.y; }
-      b[j].x += 2 * n.x; b[j].y += 2 * n.y;
+// ------------------------------------------------------------ 5 edge support
+function supportLab() {
+  const c = $('sup-c'), ctx = c.getContext('2d');
+  const ox = 225, W = DATA.W, H = DATA.H;
+  let pts = [];
+  const maps = [EDGES];             // maps[k]: edge map after k dilations
+  for (let k = 1; k <= 5; k++) maps.push(dilate(maps[k - 1], W, H));
+  const layer = document.createElement('canvas');
+  layer.width = W; layer.height = H;
+  const lctx = layer.getContext('2d');
+
+  // cv::dilate with the default 3x3 square
+  function dilate(m, w, h) {
+    const out = new Uint8Array(m.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!m[y * w + x]) continue;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+          for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) out[yy * w + xx] = 1;
+        }
+      }
     }
-    return b;
+    return out;
   }
+  function load(q) { pts = q.map(([x, y]) => ({ x: x + ox, y })); draw(); }
   function draw() {
-    const k = +$('ref-k').value;
-    $('ref-ko').textContent = 'x' + k;
+    const tol = +$('sup-t').value;
+    $('sup-to').textContent = tol + (tol === 1 ? '  (repo)' : '');
+    const map = maps[tol];
+    const img = lctx.createImageData(W, H);
+    for (let i = 0; i < map.length; i++) {
+      const v = EDGES[i] ? 120 : map[i] ? 62 : 0;
+      img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = v;
+      img.data[4 * i + 3] = v ? 255 : 0;
+    }
+    lctx.putImageData(img, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
-    const q = DS.orderCCW(pts.map((p) => ({ x: p.x, y: p.y })));
-    const a = refine(q, false), o = refine(q, true);
-    ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2;
-    path(ctx, q); ctx.stroke();
-    const ex = q.map((p, i) => ({ x: p.x + k * (a[i].x - p.x), y: p.y + k * (a[i].y - p.y) }));
-    ctx.strokeStyle = css('--red'); ctx.setLineDash([2, 3]); ctx.lineWidth = 1.5;
-    path(ctx, ex); ctx.stroke(); ctx.setLineDash([]);
-    q.forEach((p, i) => {
-      ctx.strokeStyle = css('--green'); ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
-      path(ctx, [p, { x: p.x + k * (o[i].x - p.x), y: p.y + k * (o[i].y - p.y) }], false); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = css('--red'); ctx.lineWidth = 3;
-      path(ctx, [p, ex[i]], false); ctx.stroke();
-      dot(ctx, p, 9, css('--text'), css('--bg'));
-    });
-    const cx = q.reduce((s, p) => s + p.x, 0) / 4, cy = q.reduce((s, p) => s + p.y, 0) / 4;
-    let rot = 0;
-    q.forEach((p, i) => {
-      const rx = p.x - cx, ry = p.y - cy, dx = a[i].x - p.x, dy = a[i].y - p.y;
-      rot += Math.atan2(rx * dy - ry * dx, rx * rx + ry * ry);
-    });
-    rot = rot / 4 * 180 / Math.PI;
-    const A0 = DS.polyArea(q), A1 = DS.polyArea(a), A2 = DS.polyArea(o);
-    const mags = q.map((p, i) => Math.hypot(a[i].x - p.x, a[i].y - p.y));
-    $('ref-r').innerHTML = `|Δq| per vertex: ${mags.map((m) => m.toFixed(2)).join(', ')} px<br>` +
-      `mean rotation: <b>${Math.abs(rot).toFixed(3)}°</b> ${rot < 0 ? 'counter-clockwise' : 'clockwise'} on screen<br>` +
-      `area: ${A0.toFixed(0)} -> <b>${A1.toFixed(0)}</b> (${(100 * (A1 - A0) / A0).toFixed(3)} %)<br>` +
-      `outward offset would give: ${A2.toFixed(0)} (${(100 * (A2 - A0) / A0).toFixed(3)} %)<br><br>` +
-      `img_1 (C++): rotation 0.645°, area +0.01 %`;
+    ctx.drawImage(layer, ox, 0);
+    ctx.strokeStyle = css('--border'); ctx.lineWidth = 1; ctx.strokeRect(ox, 0, W, H);
+    const q = DS.orderCCW(pts.map((p) => ({ x: Math.fround(p.x - ox), y: Math.fround(p.y) })));
+    let on = 0, n = 0;
+    const rows = [];
+    for (let i = 0; i < 4; i++) {
+      const px = DS.linePixels(W, H, q[i], q[(i + 1) & 3]);
+      let hit = 0;
+      for (let k = 0; k < px.length; k += 2) {
+        const ok = map[px[k + 1] * W + px[k]];
+        if (ok) hit++;
+        ctx.fillStyle = css(ok ? '--green' : '--red');
+        ctx.fillRect(px[k] - 1 + ox, px[k + 1] - 1, 3, 3);
+      }
+      const len = px.length / 2;
+      on += hit; n += len;
+      rows.push(`side q${i}q${(i + 1) & 3}: ${hit} / ${len}`);
+    }
+    q.forEach((p) => dot(ctx, { x: p.x + ox, y: p.y }, 8, css('--text'), css('--bg')));
+    const e = n ? on / n : 0;
+    $('sup-r').innerHTML = rows.join('<br>') + `<br><br>edgeFit = ${on} / ${n} = <b>${e.toFixed(3)}</b><br>contribution to S: 0.208 x edgeFit = <b>${(0.208 * e).toFixed(3)}</b>`;
   }
   draggable(c, () => pts, draw);
-  $('ref-k').addEventListener('input', draw);
-  draw();
+  $('sup-t').addEventListener('input', draw);
+  $('sup-sheet').addEventListener('click', () => load(DATA.final));
+  $('sup-rect').addEventListener('click', () => load(DATA.rect));
+  load(DATA.rect);
 }
 
 // ------------------------------------------------------------ 6 IoU
@@ -545,8 +558,8 @@ function iouLab() {
   const c = $('iou-c'), ctx = c.getContext('2d');
   const ox = 225;
   let det, gt;
-  function reset() {
-    det = DATA.final.map(([x, y]) => ({ x: x + ox, y }));
+  function reset(start) {
+    det = start.map(([x, y]) => ({ x: x + ox, y }));
     gt = DATA.gt.map(([x, y]) => ({ x: x + ox, y }));
     draw();
   }
@@ -567,17 +580,31 @@ function iouLab() {
     ctx.strokeStyle = css('--orange'); path(ctx, det); ctx.stroke();
     gt.forEach((p) => dot(ctx, p, 8, css('--green'), css('--bg')));
     det.forEach((p) => dot(ctx, p, 8, css('--orange'), css('--bg')));
-    $('iou-r').innerHTML = `|A| detection = ${res.areaA.toFixed(0)} px²<br>|B| ground truth = ${res.areaB.toFixed(0)} px²<br>` +
+    $('iou-r').innerHTML = `|A| orange = ${res.areaA.toFixed(0)} px²<br>|B| green = ${res.areaB.toFixed(0)} px²<br>` +
       `|A ∩ B| = ${res.areaI.toFixed(0)} px²<br>|A ∪ B| = ${(res.areaA + res.areaB - res.areaI).toFixed(0)} px²<br><br>IoU = <b>${res.iou.toFixed(4)}</b>`;
   }
   draggable(c, () => det.concat(gt), draw);
-  $('iou-reset').addEventListener('click', reset);
-  reset();
+  $('iou-reset').addEventListener('click', () => reset(DATA.rect));
+  $('iou-final').addEventListener('click', () => reset(DATA.final));
+  reset(DATA.rect);
 }
 
-fetch('labs-data.json').then((r) => r.json()).then((d) => {
-  DATA = d;
-  otsuLab(); dpLab(); marLab(); orderLab(); refineLab(); iouLab();
+async function loadEdges(url) {
+  const im = new Image();
+  im.src = url;
+  await im.decode();
+  const c = document.createElement('canvas');
+  c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(im, 0, 0);
+  const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+  return Uint8Array.from({ length: c.width * c.height }, (_, i) => (rgba[4 * i] > 127 ? 1 : 0));
+}
+
+Promise.all([fetch('labs-data.json').then((r) => r.json()), loadEdges('scenes/img_1_edges.png')]).then(([data, edges]) => {
+  DATA = data;
+  EDGES = edges;
+  otsuLab(); dpLab(); marLab(); orderLab(); supportLab(); iouLab();
 });
 </script>
 </body>

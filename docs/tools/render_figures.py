@@ -246,7 +246,6 @@ def render_hero(stage_dir, out_path):
 
     scored = sorted([c for c in d["candidates"] if c["status"] == "scored"], key=lambda c: c["score"])
     rejected = len(d["candidates"]) - len(scored)
-    best = d["beforeRefine"]
     win = next(c for c in d["candidates"] if c["source"] == d["chosen"])
 
     log = [
@@ -375,8 +374,8 @@ def render_pipeline(stage_dir, out_path):
          [f"{d['contours']} contours (outer and inner borders)", "every contour feeds two candidate generators."]),
         ("07_candidates.png", "Candidates & score", "approxPolyDP  |  minAreaRect  |  FastLineDetector",
          [f"{len(d['candidates'])} quadrilaterals, {len(scored)} pass the gates",
-          "S = .329 area + .266 white + .208 grad + .197 AR", f"winner: {d['chosen']}  (S = {win['score']:.3f})"]),
-        ("00_input.png", "Result", "refine, clip, compare with ground truth",
+          "S = .329 area + .266 white + .208 edge + .197 AR", f"winner: {d['chosen']}  (S = {win['score']:.3f})"]),
+        ("00_input.png", "Result", "clip to the image, compare with ground truth",
          ["orange: detected quadrilateral", "green: ground truth", f"IoU = {d['iou']:.3f}"]),
     ]
     f_h = ImageFont.truetype(INTER_BOLD, 26 * SS)
@@ -929,7 +928,7 @@ def fig_minarearect(d, out):
     svg.text(470, 250, "Every contour also yields this rectangle as a", size=13)
     svg.text(470, 272, "candidate. A rectangle cannot follow perspective,", size=13)
     svg.text(470, 294, "so it overshoots the tapered side of the sheet,", size=13)
-    svg.text(470, 316, "yet its larger area can earn it a higher score.", size=13)
+    svg.text(470, 316, "which costs it points in the edge term of the score.", size=13)
     svg.save(out)
     return best[0]
 
@@ -1002,7 +1001,7 @@ def fig_scoring(d, out, title_scene="img_1"):
     scored = sorted([c for c in d["candidates"] if c["status"] == "scored"], key=lambda c: -c["score"])
     rejected = [c for c in d["candidates"] if c["status"] != "scored"]
     terms = [("areaFit", 0.329, BLUE, "0.329 · areaFit"), ("wFit", 0.266, CYAN, "0.266 · wFit"),
-             ("gradFit", 0.208, PURPLE, "0.208 · gradFit"), ("arFit", 0.197, YELLOW, "0.197 · ARfit")]
+             ("edgeFit", 0.208, PURPLE, "0.208 · edgeFit"), ("arFit", 0.197, YELLOW, "0.197 · ARfit")]
     rowh = 30
     H = 150 + len(scored) * rowh + 90
     svg = Svg(880, H, f"Candidate leaderboard of scene {title_scene} (real scores)",
@@ -1041,7 +1040,11 @@ def fig_scoring(d, out, title_scene="img_1"):
         reasons[c["status"]] = reasons.get(c["status"], 0) + 1
     rtxt = ", ".join(f"{v} x {k}" for k, v in reasons.items()) or "none"
     svg.text(30, yb + 44, f"rejected before scoring: {rtxt}", size=12, fill=MUTED)
-    svg.text(30, yb + 64, "The purple gradFit segment never appears: edgeMean() is 0 for 8-bit input (see docs/08-implementation-notes.md).", size=12, fill=MUTED)
+    rect = next((c for c in scored if c["source"] == d["chosen"].replace("approxPolyDP", "minAreaRect")), None)
+    if rect is not None and rect["source"] != d["chosen"]:
+        win = scored[0]
+        svg.text(30, yb + 64, f"Same contour, two shapes: the selected quadrilateral has edgeFit {win['edgeFit']:.2f}, "
+                 f"its enclosing rectangle {rect['edgeFit']:.2f}.", size=12, fill=MUTED)
     svg.save(out)
 
 
@@ -1066,14 +1069,14 @@ def fig_fitness(d, stage_dir, out):
         wfit = min(max((w - 1) / 0.5, 0), 1)
         assert abs(wfit - c["wFit"]) < 1e-3, (wfit, c["wFit"])
         assert abs((1 - min(abs(ar - 1.414), 1)) - c["arFit"]) < 1e-3
-        vals.append((r, ar, w, c["source"] == d["chosen"]))
+        vals.append((r, ar, w, c["source"] == d["chosen"], c["edgeFit"]))
     svg = Svg(880, 330, "The fitness terms as functions, with the real candidates of img_1",
               "dots: scored candidates (orange: selected); shaded: rejected by a gate")
     panels = [
         ("areaFit(r), r = A / A_img", 0, 1, -0.25, 1, lambda r: 1 - abs(r - 0.458) / 0.458, [v[0] for v in vals], 0.029),
         ("ARfit(ar), ar = long / short side", 1, 3, -0.05, 1, lambda a: 1 - min(abs(a - 1.414), 1), [v[1] for v in vals], None),
         ("wFit(w), w = in / out mean ratio", 1, 2.2, -0.05, 1, lambda w: min(max((w - 1) / 0.5, 0), 1), [v[2] for v in vals], None),
-        ("gradFit(e) = e / (e + 255)", 0, 255, -0.05, 1, lambda e: e / (e + 255), [0.0 for _ in vals], None),
+        ("edgeFit, share of sides on edges", 0, 1, -0.05, 1, lambda e: e, [v[4] for v in vals], None),
     ]
     PW, PH = 190, 160
     T = 8.0
@@ -1098,89 +1101,100 @@ def fig_fitness(d, stage_dir, out):
         for xv in (xa, xb):
             svg.text(X(xv), Y0 + PH + 14, fmt(xv, 3), size=10, fill=MUTED, anchor="middle", mono=True)
     svg.text(30, 300, "areaFit peaks at r = 0.458 and is negative above r = 0.916;  ARfit peaks at √2 ≈ 1.414 (ISO 216 paper);", size=11, fill=MUTED)
-    svg.text(30, 316, "wFit saturates at w = 1.5;  gradFit sits at 0 because e = edgeMean(q, eq) = 0 for every candidate.", size=11, fill=MUTED)
+    svg.text(30, 316, "wFit saturates at w = 1.5;  edgeFit is used as it is: the fraction of side pixels that lie on the dilated edge map.", size=11, fill=MUTED)
     svg.save(out)
 
 
-def fig_refine(d, out):
-    before = np.array(d["beforeRefine"])
-    after = np.array(d["final"])
-    delta = after - before
-    c = before.mean(0)
-    # outward normals of the clockwise-on-screen polygon, as written in detect()
-    rot = []
-    for i in range(4):
-        r = before[i] - c
-        rot.append(math.degrees(math.atan2(r[0] * delta[i][1] - r[1] * delta[i][0], r @ r)))
-    mean_rot = float(np.mean(rot))
-    a0, a1 = poly_area(before), poly_area(after)
-    outward = []
-    for i in range(4):
-        e1 = before[(i + 1) % 4] - before[i]
-        e0 = before[i] - before[i - 1]
-        n1 = np.array([e1[1], -e1[0]]) / np.linalg.norm(e1)
-        n0 = np.array([e0[1], -e0[0]]) / np.linalg.norm(e0)
-        outward.append(2 * (n0 + n1))
-    G = 20
-    svg = Svg(860, 480, "The ±2 px refinement step, measured on img_1",
-              f"displacement vectors drawn x{G}; dashed: an outward 2 px offset, for comparison")
-    sc = 0.62
-    ox, oy = 110, 80
-    P = lambda p: (ox + p[0] * sc, oy + p[1] * sc)
-    T = 9.0
-    exag = before + G * delta
-    vb = " ".join(f"{P(p)[0]:.1f},{P(p)[1]:.1f}" for p in before)
-    ve = " ".join(f"{P(p)[0]:.1f},{P(p)[1]:.1f}" for p in exag)
-    svg.add(f'<polygon points="{vb}" fill="none" stroke="{MUTED}" stroke-dasharray="4 3"/>')
-    svg.add(f'<polygon points="{vb}" fill="{ORANGE}" fill-opacity="0.08" stroke="{ORANGE}" stroke-width="2">'
-            f'<animate attributeName="points" dur="{T}s" repeatCount="indefinite" values="{vb};{vb};{ve};{ve};{vb}" keyTimes="0;0.15;0.45;0.85;1"/></polygon>')
-    for i in range(4):
-        x, y = P(before[i])
-        dx, dy = G * delta[i] * sc
-        ux, uy = G * outward[i] * sc
-        svg.add(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + ux:.1f}" y2="{y + uy:.1f}" stroke="{GREEN}" stroke-width="2" stroke-dasharray="4 3"/>')
-        svg.add(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + dx:.1f}" y2="{y + dy:.1f}" stroke="{RED}" stroke-width="2.5"/>')
-        svg.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{TEXT}"/>')
-        svg.text(x + (-8 if x > P(c)[0] else 8), y + (42 if y > P(c)[1] else -36), f"q{i}: ({delta[i][0]:+.2f}, {delta[i][1]:+.2f})",
-                 size=11, mono=True, anchor="start" if x > P(c)[0] else "end", fill=TEXT)
-    tx = 470
-    lines = [
-        ("for each edge i (q_i -> q_i+1):", TEXT),
-        ("  n = (d.y, -d.x) / |d|      (outward normal)", MUTED),
-        ("  q_i   -= 2 n", RED),
-        ("  q_i+1 += 2 n", RED),
-        ("", TEXT),
-        ("The two endpoints move in opposite", TEXT),
-        ("directions, so each edge turns about its", TEXT),
-        ("midpoint. Summed over the four edges the", TEXT),
-        ("sheet is rotated, not enlarged:", TEXT),
-        (f"  |Δq| = {np.linalg.norm(delta, axis=1).mean():.2f} px per vertex", ORANGE),
-        (f"  rotation ≈ {abs(mean_rot):.2f}° " + ("clockwise" if mean_rot > 0 else "counter-clockwise") + " on screen", ORANGE),
-        (f"  area {a0:.0f} -> {a1:.0f} px² ({100 * (a1 - a0) / a0:+.2f} %)", ORANGE),
-        ("", TEXT),
-        ("Applied only when borderFrac(best) < 0.2.", MUTED),
-    ]
-    y = 110
-    for s, col in lines:
-        svg.text(tx, y, s, size=13, mono=True, fill=col)
-        y += 22
-    svg.add(f'<line x1="{tx}" x2="{tx + 26}" y1="430" y2="430" stroke="{RED}" stroke-width="2.5"/>')
-    svg.text(tx + 32, 434, "actual displacement (x20)", size=12)
-    svg.add(f'<line x1="{tx}" x2="{tx + 26}" y1="452" y2="452" stroke="{GREEN}" stroke-width="2" stroke-dasharray="4 3"/>')
-    svg.text(tx + 32, 456, "outward 2 px offset (x20)", size=12)
+def line_pixels(a, b):
+    """Pixels visited by cv::LineIterator (8-connected) between two rounded points."""
+    x1, y1 = (int(np.rint(v)) for v in a)
+    x2, y2 = (int(np.rint(v)) for v in b)
+    dx, dy = abs(x2 - x1), abs(y2 - y1)
+    sx, sy = (1 if x2 >= x1 else -1), (1 if y2 >= y1 else -1)
+    steep = dy > dx
+    if steep:
+        dx, dy = dy, dx
+    err = dx - 2 * dy
+    out, x, y = [], x1, y1
+    for _ in range(dx + 1):
+        out.append((x, y))
+        step = err < 0
+        err += -2 * dy + (2 * dx if step else 0)
+        if steep:
+            y += sy
+            x += sx if step else 0
+        else:
+            x += sx
+            y += sy if step else 0
+    return out
+
+
+def fig_support(d, stage_dir, out):
+    """edgeSupport() walked pixel by pixel for two candidates of the same contour."""
+    edge = cv2.imread(str(stage_dir / "08_edgemap.png"), 0)
+    win = next(c for c in d["candidates"] if c["source"] == d["chosen"])
+    rect = next(c for c in d["candidates"] if c["source"] == d["chosen"].replace("approxPolyDP", "minAreaRect"))
+    assert win is not rect
+    svg = Svg(880, 560, "edgeFit: how much of the outline lies on edges?",
+              "white: closed edge map of img_1, dilated by 1 px; green: side pixels on an edge, red: side pixels off every edge")
+    T = 14.0
+    sc = 0.66
+    small = cv2.resize(edge, None, fx=1 / 3, fy=1 / 3, interpolation=cv2.INTER_AREA) > 127
+    for k, (cand, col) in enumerate(((rect, TEXT), (win, ORANGE))):
+        ox, oy = 40 + k * 430, 100
+        svg.text(ox, 88, cand["source"] + (" (selected)" if cand is win else " (same contour)"), size=13, mono=True, fill=col)
+        svg.add(f'<rect x="{ox}" y="{oy}" width="{d["W"] * sc:.1f}" height="{d["H"] * sc:.1f}" fill="{PANEL}" stroke="{BORDER}"/>')
+        svg.add(f'<path d="{runs_path(small, 3 * sc, ox, oy)}" fill="{TEXT}" fill-opacity="0.28"/>')
+        q = cand["quad"]
+        sides = [line_pixels(q[i], q[(i + 1) % 4]) for i in range(4)]
+        total = sum(len(px) for px in sides)
+        flags = [[0 <= x < d["W"] and 0 <= y < d["H"] and edge[y, x] > 0 for x, y in px] for px in sides]
+        on = sum(sum(fl) for fl in flags)
+        assert abs(on / total - cand["edgeFit"]) < 1e-4, (on / total, cand["edgeFit"])
+        done = 0
+        for i, (px, fl) in enumerate(zip(sides, flags)):
+            start = 0
+            while start < len(px):
+                end = start
+                while end + 1 < len(px) and fl[end + 1] == fl[start]:
+                    end += 1
+                t0 = 0.5 + 8.0 * (done + start) / total
+                t1 = max(0.5 + 8.0 * (done + end + 1) / total, t0 + 0.05)
+                (x1, y1), (x2, y2) = px[start], px[end]
+                cls = svg.draw(T, t0, t1)
+                svg.add(f'<line class="{cls}" pathLength="1" x1="{ox + (x1 + 0.5) * sc:.1f}" y1="{oy + (y1 + 0.5) * sc:.1f}" '
+                        f'x2="{ox + (x2 + 0.5) * sc + 0.1:.1f}" y2="{oy + (y2 + 0.5) * sc:.1f}" stroke="{GREEN if fl[start] else RED}" stroke-width="3.5"/>')
+                start = end + 1
+            done += len(px)
+            mid = np.mean([q[i], q[(i + 1) % 4]], axis=0)
+            c = np.mean(q, axis=0)
+            pos = mid + (c - mid) * 0.24
+            w = svg.window(T, 0.5 + 8.0 * done / total, T - 0.3)
+            svg.add(f'<text class="{w}" x="{ox + pos[0] * sc:.1f}" y="{oy + pos[1] * sc:.1f}" font-family="{MONO}" font-size="12" '
+                    f'font-weight="700" fill="{TEXT}" stroke="{BG}" stroke-width="4" paint-order="stroke" text-anchor="middle">{sum(fl)}/{len(px)}</text>')
+        w = svg.window(T, 8.7, T - 0.3)
+        svg.add(f'<text class="{w}" x="{ox}" y="{oy + d["H"] * sc + 28:.1f}" font-family="{MONO}" font-size="15" font-weight="700" fill="{col}">'
+                f'edgeFit = {on} / {total} = {on / total:.3f}</text>')
+    svg.text(40, 548, "The rectangle cannot follow the perspective of the sheet, so parts of its sides cross flat regions.", size=12, fill=MUTED)
     svg.save(out)
-    return mean_rot, a0, a1
+    return on / total, rect["edgeFit"]
 
 
 def fig_iou(d, out):
-    det = [tuple(np.rint(p)) for p in d["final"]]
+    # The selected quadrilateral nearly covers the ground truth, so the picture
+    # uses the enclosing rectangle of the same contour, a rejected candidate.
+    rect = next(c for c in d["candidates"] if c["source"] == d["chosen"].replace("approxPolyDP", "minAreaRect"))
+    det = [tuple(np.rint(p)) for p in rect["quad"]]
     gt = [tuple(np.rint(p)) for p in d["gt"]]
     inter = clip_convex(det, gt)
     ai, a1, a2 = poly_area(inter), poly_area(det), poly_area(gt)
     iou = ai / (a1 + a2 - ai)
-    assert abs(iou - d["iou"]) < 1e-3, (iou, d["iou"])
+    sel = [tuple(np.rint(p)) for p in d["final"]]
+    sel_inter = poly_area(clip_convex(sel, gt))
+    sel_iou = sel_inter / (poly_area(sel) + a2 - sel_inter)
+    assert abs(sel_iou - d["iou"]) < 1e-3, (sel_iou, d["iou"])
     svg = Svg(860, 470, "Intersection over Union, measured on img_1",
-              "both quadrilaterals are rounded to integer pixels, then cv::intersectConvexConvex gives the overlap")
+              f"A is the losing candidate {rect['source']}; corners are rounded to integers, then cv::intersectConvexConvex gives the overlap")
     sc = 0.66
     ox, oy = 60, 74
     P = lambda q: " ".join(f"{ox + x * sc:.1f},{oy + y * sc:.1f}" for x, y in q)
@@ -1197,7 +1211,7 @@ def fig_iou(d, out):
     tx = 420
     svg.text(tx, 120, "ground truth  B", size=14, fill=GREEN, weight=700)
     svg.text(tx + 170, 120, f"|B| = {a2:,.0f} px²", size=13, mono=True)
-    svg.text(tx, 146, "detection  A", size=14, fill=RED, weight=700)
+    svg.text(tx, 146, "rectangle  A", size=14, fill=RED, weight=700)
     svg.text(tx + 170, 146, f"|A| = {a1:,.0f} px²", size=13, mono=True)
     wt = svg.window(T, 3.2, T - 0.3)
     svg.add(f'<g class="{wt}"><text x="{tx}" y="172" font-family="{SANS}" font-size="14" font-weight="700" fill="{ORANGE}">A ∩ B</text>'
@@ -1209,10 +1223,11 @@ def fig_iou(d, out):
             f'<text x="{tx}" y="282" font-family="{MONO}" font-size="28" font-weight="700" fill="{ORANGE}">    = {iou:.3f}</text></g>')
     svg.text(tx, 340, "1.0 means perfect overlap, 0 means disjoint.", size=13, fill=MUTED)
     svg.text(tx, 360, "IoU is symmetric and scale invariant, but it does", size=13, fill=MUTED)
-    svg.text(tx, 380, "not say which corner is wrong: here most of the", size=13, fill=MUTED)
-    svg.text(tx, 400, "loss is the overshoot along one side.", size=13, fill=MUTED)
+    svg.text(tx, 380, "not say which corner is wrong: here the loss is the", size=13, fill=MUTED)
+    svg.text(tx, 400, "overshoot of the rectangle around the sheet.", size=13, fill=MUTED)
+    svg.text(tx, 432, f"the selected quadrilateral reaches IoU = {sel_iou:.3f}", size=13, fill=ORANGE)
     svg.save(out)
-    return iou
+    return iou, sel_iou
 
 
 def fig_architecture(out):
@@ -1220,9 +1235,9 @@ def fig_architecture(out):
     boxes = {
         "main": (30, 200, 170, 64, "main.cpp", "main(), exec()"),
         "det": (270, 200, 190, 64, "document_detector", "detect()"),
-        "pre": (540, 84, 200, 64, "image_preprocessing", "preprocessImage()"),
-        "con": (540, 184, 200, 74, "contour_analysis", "evalQuad(), edgeMean(),"),
-        "geo": (540, 300, 200, 64, "geometry_utils", "orderCCW(), crossSelf(), clipPt()"),
+        "pre": (540, 84, 236, 64, "image_preprocessing", "preprocessImage()"),
+        "con": (540, 184, 236, 74, "contour_analysis", "evalQuad(), edgeSupport(),"),
+        "geo": (540, 300, 236, 64, "geometry_utils", "orderCCW(), crossSelf(), clipPt()"),
         "io": (270, 76, 190, 64, "file_io", "saveTxt(), readGt*()"),
         "eva": (270, 330, 190, 56, "evaluation", "IoU()"),
         "vis": (30, 360, 170, 56, "visualization", "drawBoxes()"),
@@ -1329,16 +1344,20 @@ def main():
     d3 = json.loads((stages_root / "img_3" / "stages.json").read_text())
     fig_scoring(d3, out_dir / "fig_scoring_img3.svg", "img_3")
     fig_fitness(d1, s1, out_dir / "fig_fitness.svg")
-    rot, a0, a1 = fig_refine(d1, out_dir / "fig_refine.svg")
-    iou = fig_iou(d1, out_dir / "fig_iou.svg")
+    e_sel, e_rect = fig_support(d1, s1, out_dir / "fig_support.svg")
+    iou_rect, iou = fig_iou(d1, out_dir / "fig_iou.svg")
     mag8 = cv2.imread(str(s1 / "03_gradient.png"), 0)
+    rect = next(c for c in d1["candidates"] if c["source"] == d1["chosen"].replace("approxPolyDP", "minAreaRect"))
     labs = {"note": "Real data of scene img_1, written by render_figures.py", "W": d1["W"], "H": d1["H"],
             "gradientHistogram": np.bincount(mag8.ravel(), minlength=256).tolist(), "otsu": int(d1["otsuThreshold"]),
             "contour": d1["largestContourPoints"], "approx": d1["largestContourApprox"],
-            "final": d1["final"], "gt": d1["gt"], "beforeRefine": d1["beforeRefine"]}
+            "final": d1["final"], "gt": d1["gt"], "rect": rect["quad"]}
     (out_dir.parent / "playground" / "labs-data.json").write_text(json.dumps(labs))
+    # closed edge map used by the edge support lab, 1 bit per pixel
+    closed = Image.open(s1 / "05_closed.png").convert("L").point(lambda v: 255 if v else 0).convert("1")
+    closed.save(out_dir.parent / "playground" / "scenes" / "img_1_edges.png", optimize=True)
     summary = {"maxGrad": mx, "otsu": t_star, "edgeFraction": frac, "dpEpsilon": eps, "perimeter": peri,
-               "refineRotationDeg": rot, "refineAreaBefore": a0, "refineAreaAfter": a1, "iou": iou}
+               "edgeFitSelected": e_sel, "edgeFitRectangle": e_rect, "iouRectangle": iou_rect, "iou": iou}
     (out_dir / "figures_summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
 

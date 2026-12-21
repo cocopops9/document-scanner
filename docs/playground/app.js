@@ -42,13 +42,9 @@ const PARAMS = [
     ['wNorm', 'whiteness normaliser', 0.1, 2, 0.05, 'wFit = clamp((w - 1) / n, 0, 1)'],
     ['wArea', 'weight of areaFit', 0, 1, 0.001, ''],
     ['wWhite', 'weight of wFit', 0, 1, 0.001, ''],
-    ['wGrad', 'weight of gradFit', 0, 1, 0.001, ''],
+    ['wEdge', 'weight of edgeFit', 0, 1, 0.001, ''],
     ['wAR', 'weight of ARfit', 0, 1, 0.001, ''],
     ['minScore', 'acceptance threshold', 0, 1, 0.01, 'below it the fallback rectangle is used'],
-  ]],
-  ['Refinement', [
-    ['refineBorder', 'apply when borderFrac below', 0, 1, 0.01, ''],
-    ['refinePx', 'displacement (px)', 0, 10, 0.5, 'q_i -= s n, q_i+1 += s n'],
   ]],
 ];
 
@@ -90,14 +86,14 @@ function buildParams() {
     syncParams();
     scheduleRun();
   });
-  $('wf-edge').addEventListener('change', (e) => { state.whatIf.edgeMeanFloat = e.target.checked; syncParams(); scheduleRun(); });
-  $('wf-refine').addEventListener('change', (e) => { state.whatIf.refineOutward = e.target.checked; syncParams(); scheduleRun(); });
+  $('wf-edge').addEventListener('change', (e) => { state.whatIf.originalEdgeTerm = e.target.checked; syncParams(); scheduleRun(); });
+  $('wf-refine').addEventListener('change', (e) => { state.whatIf.originalRefinement = e.target.checked; syncParams(); scheduleRun(); });
   syncParams();
 }
 
 function isDefault() {
   return Object.keys(DS.DEFAULTS).every((k) => state.params[k] === DS.DEFAULTS[k]) &&
-    !state.whatIf.edgeMeanFloat && !state.whatIf.refineOutward;
+    !state.whatIf.originalEdgeTerm && !state.whatIf.originalRefinement;
 }
 
 function syncParams() {
@@ -113,8 +109,8 @@ function syncParams() {
       if (v !== dflt) changed++;
     }
   }
-  if (state.whatIf.edgeMeanFloat) changed++;
-  if (state.whatIf.refineOutward) changed++;
+  if (state.whatIf.originalEdgeTerm) changed++;
+  if (state.whatIf.originalRefinement) changed++;
   const pill = $('changed');
   pill.textContent = changed ? `${changed} changed` : 'repository values';
   pill.className = 'pill' + (changed ? ' warn' : ' ok');
@@ -263,15 +259,15 @@ const STAGES = [
   },
   {
     key: 'candidates', title: 'Candidates and score',
-    code: 'approxPolyDP(cont, ap, 0.005 * arcLength(cont, true), true);  // 4 vertices, convex\nminAreaRect(cont);                                           // every contour\nevalQuad(q, ...);  // gates, then S = .329 areaFit + .266 wFit + .208 gradFit + .197 ARfit',
-    text: 'Every contour yields up to two quadrilaterals: its Douglas-Peucker approximation (kept only with exactly 4 vertices and convex) and its minimum-area rectangle. Each passes three gates (not self-intersecting, area >= 2.9 % of the image, at most 47.6 % of the perimeter on the image border) and then receives the score S.',
-    hint: 'Colour encodes S (blue low, orange high). Hover a candidate or a table row to link them.',
+    code: 'approxPolyDP(cont, ap, 0.005 * arcLength(cont, true), true);  // 4 vertices, convex\nminAreaRect(cont);                                           // every contour\nevalQuad(q, ...);  // gates, then S = .329 areaFit + .266 wFit + .208 edgeFit + .197 ARfit',
+    text: 'Every contour yields up to two quadrilaterals: its Douglas-Peucker approximation (kept only with exactly 4 vertices and convex) and its minimum-area rectangle. Each passes three gates (not self-intersecting, area >= 2.9 % of the image, at most 47.6 % of the perimeter on the image border) and then receives the score S. Its edge term, edgeFit, is the share of side pixels that lie on the edge map of stage 6, dilated by 1 px.',
+    hint: 'Colour encodes S (blue low, orange high). Hover a candidate or a table row: green side pixels lie on an edge, red ones do not.',
   },
   {
-    key: 'result', title: 'Selection, refinement, IoU',
-    code: 'if (top.sc >= 0.3) best = top.q;   // else: minAreaRect of the largest contour\nif (borderFrac(best, W, H) < 0.2) { /* +-2 px per edge */ }\nclipPt(p, W, H);  IoU(quad, gt);',
-    text: 'The highest S wins if S >= 0.3. The refinement step then moves the two endpoints of each edge by 2 px in opposite directions along its normal, and every corner is clipped to the image. IoU compares the result with the ground truth.',
-    hint: 'Drag the green corners to edit the ground truth; IoU updates live. Dashed: before refinement.',
+    key: 'result', title: 'Selection and IoU',
+    code: 'if (top.sc >= 0.3) best = top.q;   // else: minAreaRect of the largest contour\nclipPt(p, W, H);  IoU(quad, gt);',
+    text: 'The highest S wins if S >= 0.3. Otherwise the minimum-area rectangle of the largest contour is used, and an image without contours gives no document. Every corner is clipped to the image. IoU compares the result with the ground truth.',
+    hint: 'Drag the green corners to edit the ground truth; IoU updates live.',
   },
 ];
 
@@ -313,10 +309,23 @@ function polyPath(ctx, q) {
   ctx.closePath();
 }
 
+// Side pixels of q as edgeSupport() counts them: green on the edge map, red off it.
+function drawEdgeSupport(ctx, q) {
+  const r = state.result;
+  const edge = r.mats.edgeMap.data;
+  for (let i = 0; i < 4; i++) {
+    const px = DS.linePixels(r.W, r.H, q[i], q[(i + 1) & 3]);
+    for (let k = 0; k < px.length; k += 2) {
+      ctx.fillStyle = edge[px[k + 1] * r.W + px[k]] ? '#3fb950' : '#f85149';
+      ctx.fillRect(px[k] - 1, px[k + 1] - 1, 3, 3);
+    }
+  }
+}
+
 // Draws stage i of the current result into canvas c (working-frame pixels).
 function drawStage(c, i, thumb) {
   const r = state.result;
-  if (!r || r.error) return;
+  if (!r) return;
   if (i <= 5) {
     cv.imshow(c, stageMat(i));
   } else {
@@ -361,6 +370,7 @@ function drawStage(c, i, thumb) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (state.hover && state.hover.status === 'scored' && !thumb) drawEdgeSupport(ctx, state.hover.quad);
   }
   if (i === 8) {
     cv.imshow(c, r.mats.input);
@@ -376,11 +386,11 @@ function drawStage(c, i, thumb) {
       polyPath(ctx, state.gt);
       ctx.stroke();
     }
-    if (!thumb) {
+    if (!thumb && r.beforeRotation) {   // what-if switch only
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 1;
-      polyPath(ctx, r.beforeRefine);
+      polyPath(ctx, r.beforeRotation);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -435,6 +445,13 @@ function fmt(v, d = 3) {
   return Number.isFinite(v) ? v.toFixed(d) : String(v);
 }
 
+// As in main.cpp: a missed document counts as IoU 0.
+function currentIoU() {
+  if (!state.gt) return NaN;
+  const quad = state.result.final;
+  return quad.length ? DS.IoU(quad, state.gt).iou : 0;
+}
+
 function facts(i) {
   const r = state.result;
   const scored = r.candidates.filter((c) => c.status === 'scored');
@@ -450,13 +467,13 @@ function facts(i) {
       for (let k = 0; k < d.length; k++) if (d[k]) on++;
       return [['t*', r.otsuThreshold], ['edge pixels', `${(100 * on / d.length).toFixed(1)} %`]];
     }
-    case 5: return [['iterations', state.params.closeIter], ['medGrad', `${r.medGrad} (binary image, so always 255 or 0)`]];
+    case 5: return [['iterations', state.params.closeIter]];
     case 6: return [['contours', r.contours.length], ['points (total)', r.contours.reduce((a, c) => a + c.length, 0)]];
     case 7: return [['candidates', r.candidates.length], ['scored', scored.length], ['rejected', r.candidates.length - scored.length], ['FastLineDetector', 'not in OpenCV.js']];
     case 8: {
-      const iou = state.gt ? DS.IoU(r.final, state.gt).iou : NaN;
+      const iou = currentIoU();
       const win = r.candidates.find((c) => c.source === r.chosen);
-      return [['selected', r.chosen], ['score S', win ? fmt(win.score) : 'fallback'], ['refined', r.refined ? `yes (borderFrac ${fmt(r.borderFracBest)})` : 'no'], ['IoU', fmt(iou)]];
+      return [['selected', r.chosen], ['score S', win ? fmt(win.score) : (r.fallback ? 'fallback' : 'none')], ['IoU', fmt(iou)]];
     }
   }
   return [];
@@ -661,12 +678,12 @@ function renderTable() {
     const p = state.params;
     const seg = scored ? [
       [p.wArea * c.areaFit, 'var(--blue)'], [p.wWhite * c.wFit, 'var(--accent)'],
-      [p.wGrad * c.gradFit, 'var(--purple)'], [p.wAR * c.arFit, 'var(--yellow)'],
+      [p.wEdge * c.edgeFit, 'var(--purple)'], [p.wAR * c.arFit, 'var(--yellow)'],
     ] : [];
     const bar = `<span class="bar">${seg.map(([v, col]) => `<i style="width:${Math.max(0, v) * 120}px;background:${col}"></i>`).join('')}</span>`;
     const n = (v) => (scored ? fmt(v) : '');
     tr.innerHTML = `<td>${k + 1}</td><td class="mono">${c.source}</td><td>${scored ? (c.source === r.chosen ? '<b style="color:var(--orange)">selected</b>' : 'scored') : c.status}</td>` +
-      `<td>${fmt(c.area / Aimg)}</td><td>${n(c.areaFit)}</td><td>${n(c.wFit)}</td><td>${n(c.gradFit)}</td><td>${n(c.arFit)}</td>` +
+      `<td>${fmt(c.area / Aimg)}</td><td>${n(c.areaFit)}</td><td>${n(c.wFit)}</td><td>${n(c.edgeFit)}</td><td>${n(c.arFit)}</td>` +
       `<td><b>${scored ? fmt(c.score) : ''}</b></td><td>${bar}</td>`;
     tr.addEventListener('mouseenter', () => {
       state.hover = c;
@@ -686,10 +703,10 @@ function highlightRow() {
 function renderCards() {
   const r = state.result;
   const win = r.candidates.find((c) => c.source === r.chosen);
-  const iou = state.gt ? DS.IoU(r.final, state.gt).iou : NaN;
+  const iou = currentIoU();
   const cards = [
     ['selected', r.chosen || '-', ''],
-    ['score S', win ? fmt(win.score) : 'fallback', ''],
+    ['score S', win ? fmt(win.score) : (r.fallback ? 'fallback' : 'none'), ''],
     ['IoU vs ground truth', fmt(iou), 'orange'],
     ['contours / candidates', `${r.contours.length} / ${r.candidates.length}`, ''],
     ['run time', `${r.ms.toFixed(0)} ms`, ''],
